@@ -51,16 +51,35 @@ def answer_question(
     question: str,
     current_customer_id: str,
     pdf_path: str,
+    conversation_history: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Answer from freshly retrieved chunks and current customer's read-only rows."""
+    """Answer with fresh evidence and the active customer's read-only rows.
+
+    Optional chat history is limited to the last eight turns. Retrieval always
+    uses only the current question, and database scope always uses the trusted
+    current_customer_id argument.
+    """
     if not question.strip():
         raise ValueError("Question cannot be empty.")
+
+    history = conversation_history or []
+    if any(
+        turn.get("role") not in {"user", "assistant"}
+        or not isinstance(turn.get("content"), str)
+        for turn in history
+    ):
+        raise ValueError("Conversation history must contain user/assistant text turns only.")
+    history_messages = [
+        {"role": turn["role"], "content": turn["content"]}
+        for turn in history[-8:]
+    ]
 
     policy_chunks = retrieve_policy(question, pdf_path)
     customer_orders = get_customer_orders(current_customer_id)
     openai = OpenAI(api_key=get_secret("OPENAI_API_KEY"))
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
+        *history_messages,
         {
             "role": "user",
             "content": (

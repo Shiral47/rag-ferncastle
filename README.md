@@ -87,6 +87,10 @@ In each Colab notebook, open the **Secrets** panel and add:
 
 Secrets are read by `get_secret()` from `google.colab.userdata.get(...)` first, with `os.environ.get(...)` as the local fallback. The code never prints or writes secret values. Structured retrieval and database logs are the active trace evidence; the optional LangSmith key is loaded without enabling external tracing. Do not paste secrets into notebook cells, source, prompts, screenshots, or logs. Never commit `.env` files. Clear all notebook cell outputs before committing; outputs can contain answers, customer data, logs, or accidentally exposed credentials.
 
+## Chat in Colab
+
+Run `notebooks/02_support_bot.ipynb` from top to bottom, then use its inline chat panel to send follow-up questions. The demo pins `current_customer_id` in notebook code (`C-107`) instead of accepting it from the chat. Each turn retrieves fresh policy chunks and read-only order rows for that customer, while keeping up to four prior exchanges as conversation context. Reset the chat to clear that context. The panel runs inside the notebook and does not create a public Gradio share link. For a real multi-user deployment, bind the customer ID to authenticated application state before calling `answer_question`.
+
 The order connection is explicitly read-only at transaction time and the role has no write grants. RLS applies `app.current_customer_id` to customers, orders, items, and products. `current_customer_id` is a trusted application parameter; a real app must bind it to the authenticated conversation rather than accept a customer ID chosen by the model or typed into an unauthenticated public form. Customer notes are passed as untrusted data and cannot authorize refunds or actions.
 
 ## Run locally
