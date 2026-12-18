@@ -1,0 +1,31 @@
+sku,name,category,made_to_order,list_price,current_price
+FH-SOF-101,"Alder 3-seat sofa, oat linen",sofas,false,1899,1899
+FH-SOF-102,"Alder 2-seat sofa, oat linen",sofas,false,1499,1499
+FH-SOF-115,"Brae reclining sofa, slate",sofas,false,2299,2149
+FH-SOF-120,"Haven sectional, made to order",sofas,true,3450,3450
+FH-ARM-130,"Wren armchair, moss velvet",sofas,false,649,649
+FH-BED-201,"Juniper oak bed frame, queen",beds,false,1199,1199
+FH-BED-205,"Juniper oak bed frame, king",beds,false,1399,1349
+FH-BED-210,"Linden storage bed, queen",beds,false,1599,1599
+FH-MAT-301,"Cloudrest hybrid mattress, queen",mattresses,false,999,999
+FH-MAT-302,"Cloudrest hybrid mattress, king",mattresses,false,1199,1199
+FH-TAB-401,"Ridge coffee table, walnut",tables,false,449,449
+FH-TAB-410,"Ridge dining table, 6 seats",tables,false,1299,1299
+FH-TAB-420,"Ashby dining table, 8 seats, made to order",tables,true,2400,2400
+FH-TAB-430,Pell side table,tables,false,179,179
+FH-CHR-501,"Fenn dining chair, oak",chairs,false,249,219
+FH-CHR-505,"Fenn dining chair, black",chairs,false,249,249
+FH-CHR-510,Otto desk chair,chairs,false,389,389
+FH-STO-601,"Halden bookcase, 5 shelves",storage,false,529,529
+FH-STO-610,Halden sideboard,storage,false,899,899
+FH-STO-620,"Merrow wardrobe, made to order",storage,true,2850,2850
+FH-OUT-701,Coast teak lounge chair,outdoor,false,549,549
+FH-OUT-705,Coast teak dining set,outdoor,false,1890,1690
+FH-LGT-801,"Glow floor lamp, brass",lighting,false,189,189
+FH-LGT-805,Dune table lamp,lighting,false,89,89
+FH-LGT-810,Orbit pendant light,lighting,false,259,259
+FH-DEC-905,"Moss jute rug, 120 x 180",decor,false,199,199
+FH-DEC-910,Linen cushion set (2),decor,false,59,59
+FH-DEC-915,Arc wall mirror,decor,false,229,229
+FH-DEC-920,Stoneware vase set,decor,false,49,49
+FH-DEC-925,"Tide wool rug, 160 x 230",decor,false,429,429

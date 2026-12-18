@@ -1,0 +1,21 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+# Credential and secret files
+*credentials*
+*secret*
+*service-role*
+*.pem
+*.key
+*.p12
+*.pfx
+# Temporary test artifacts
+.tmp/
+tmp/
+test-output/
+*.tmp
+*.log

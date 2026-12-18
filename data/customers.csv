@@ -1,0 +1,16 @@
+customer_id,full_name,email,city,delivery_zone,club_member,club_since
+C-101,Ana Ruiz,ana.ruiz@example.com,Maple Falls,B,false,
+C-102,Daniel Okafor,daniel.okafor@example.com,Riverton,A,true,2025-06-03
+C-103,Priya Natarajan,priya.natarajan@example.com,Kestrel Bay,C,false,
+C-104,Tom Becker,tom.becker@example.com,Ashford,A,false,
+C-105,Lea Fischer,lea.fischer@example.com,Eastbrook,B,false,
+C-106,Jonas Lindqvist,jonas.lindqvist@example.com,Riverton,A,false,
+C-107,Mei Chen,mei.chen@example.com,Maple Falls,B,true,2024-11-18
+C-108,Omar Haddad,omar.haddad@example.com,Hollow Pines,C,false,
+C-109,Grace Mensah,grace.mensah@example.com,Eastbrook,B,false,
+C-110,Lucas Moreau,lucas.moreau@example.com,Ashford,A,true,2026-02-09
+C-111,Hana Sato,hana.sato@example.com,Maple Falls,B,false,
+C-112,Sam Rivera,sam.rivera@example.com,Riverton,A,false,
+C-113,Noor Al-Amin,noor.al-amin@example.com,Kestrel Bay,C,true,2026-08-21
+C-114,Elif Demir,elif.demir@example.com,Eastbrook,B,false,
+C-115,Ben Kowalski,ben.kowalski@example.com,Hollow Pines,C,false,
