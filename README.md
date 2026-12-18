@@ -62,7 +62,7 @@ requirements.lock
 
 ## Supabase setup
 
-Use the Supabase project connected to this account (project ref `cyyiosrdkoaollykjgda`). In its SQL Editor, run these files in order:
+Use the RGA Supabase project (project ref `eijhcspwafhomvnjbimq`). Its project URL for `SUPABASE_URL` is `https://eijhcspwafhomvnjbimq.supabase.co` with no `/rest/v1` suffix; the client adds the REST path itself. In its SQL Editor, run these files in order:
 
 1. `data/ferncastle_seed.sql` once to create the fictional `ferncastle` schema and source rows.
 2. `supabase/migrations/20261218000000_policy_vectors.sql` to install pgvector, the policy chunk table/index, and the bounded retrieval RPC.

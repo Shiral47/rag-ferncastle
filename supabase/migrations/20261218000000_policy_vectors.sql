@@ -55,10 +55,10 @@ as $$
         pc.section_title,
         pc.page_start,
         pc.page_end,
-        (1 - (pc.embedding <=> p_query_embedding))::real as similarity
+        (1 - (pc.embedding OPERATOR(extensions.<=>) p_query_embedding))::real as similarity
     from public.policy_chunks as pc
     where pc.source_sha256 = p_source_sha256
-    order by pc.embedding <=> p_query_embedding
+    order by pc.embedding OPERATOR(extensions.<=>) p_query_embedding
     limit least(greatest(coalesce(p_match_count, 5), 1), 5);
 $$;
 
