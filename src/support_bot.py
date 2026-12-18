@@ -67,11 +67,7 @@ SECTION_CITATION_RE = re.compile(
     re.I,
 )
 SECTION_NUMBER_RE = re.compile(r"\s*(\d+(?:\.\d+)?)(?!\d|\.\d)(?!\s*[%$])")
-SECTION_LIST_NUMBER_RE = re.compile(
-    r"(?:,\s*(?:and\s*)?|\b(?:and|or)\s+)"
-    r"(\d+(?:\.\d+)?)(?!\d|\.\d)(?!\s*[%$])",
-    re.I,
-)
+SECTION_LIST_SEPARATOR_RE = re.compile(r"\s*(?:,\s*(?:and\s*)?|and\s+|or\s+)", re.I)
 POLICY_CLAIM_RE = re.compile(
     r"\b(policy|eligible|return|refund|reschedul|trial|warranty|fee|price match|clearance)\b",
     re.I,
@@ -116,7 +112,16 @@ def _answer_issues(
         if number is None:
             continue
         cited_sections.add(number.group(1))
-        cited_sections.update(SECTION_LIST_NUMBER_RE.findall(remainder[number.end():]))
+        remainder = remainder[number.end():]
+        while True:
+            separator = SECTION_LIST_SEPARATOR_RE.match(remainder)
+            if separator is None:
+                break
+            number = SECTION_NUMBER_RE.match(remainder[separator.end():])
+            if number is None:
+                break
+            cited_sections.add(number.group(1))
+            remainder = remainder[separator.end() + number.end():]
     if cited_sections - allowed_sections:
         issues.append("answer cites a section that was not retrieved")
     if policy_chunks and POLICY_CLAIM_RE.search(answer) and not cited_sections:
