@@ -20,6 +20,7 @@ from src.ferncastle_config import (
     get_secret,
 )
 from src.financial_calculator import allowed_money_values, create_financial_calculator
+from src.cancellation_estimator import build_cancellation_answer
 from src.orders_readonly import get_customer_orders
 from src.policy_retrieval import retrieve_policy
 from src.price_match_estimator import build_price_match_answer
@@ -214,6 +215,23 @@ def _answer_question_traced(
         )
     )
 
+    cancellation_question = bool(
+        re.search(r"\b(cancel|cancellation|cancelling|canceled|cancelled)\b", question, re.I)
+    )
+    missing_cancellation_section = cancellation_question and "8.2" not in retrieved_section_ids
+    deterministic_cancellation = (
+        "I couldn't retrieve the cancellation policy section needed to check this order. "
+        "Please try again or contact customer care."
+        if missing_cancellation_section
+        else build_cancellation_answer(
+            question=question,
+            order_context=order_context,
+            policy_chunks=policy_chunks,
+            fixed_today=FIXED_TODAY,
+            execute_calculation=execute_calculation,
+        )
+    )
+
     return_question = bool(
         re.search(r"\b(return|returning|restock|pickup fee)\b", question, re.I)
     )
@@ -232,8 +250,10 @@ def _answer_question_traced(
             execute_calculation=execute_calculation,
         )
     )
-    deterministic_answer = deterministic_price_match or deterministic_return
-    missing_required_policy = missing_price_match_sections or missing_return_sections
+    deterministic_answer = deterministic_price_match or deterministic_cancellation or deterministic_return
+    missing_required_policy = (
+        missing_price_match_sections or missing_cancellation_section or missing_return_sections
+    )
     if deterministic_answer:
         issues = [] if missing_required_policy else _answer_issues(
             deterministic_answer, order_context, policy_chunks, calculation_trace
