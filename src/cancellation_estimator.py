@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 from src.financial_calculator import money
 
-CANCELLATION_ESTIMATOR_VERSION = 1
+CANCELLATION_ESTIMATOR_VERSION = 2
 
 
 def _section_text(chunks: list[dict[str, Any]], section: str) -> str:
@@ -27,17 +27,27 @@ def _free_window_days(policy_text: str) -> int | None:
     """Read the free-cancellation window duration from the retrieved section."""
     text = re.sub(r"\s+", " ", policy_text.lower())
     words = {
-        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+        "a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
         "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-        "twelve": 12, "twenty-four": 24,
+        "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+        "fifteen": 15, "twenty-four": 24,
     }
-    # Match a duration only when the nearby sentence refers to free cancellation.
+    # PDF line wrapping and policy wording vary. Anchor the duration to
+    # cancellation language, then identify the no-cost window in its context.
     for match in re.finditer(
-        r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty-four)\s*(hours?|days?)\b",
+        r"\b(\d+|a|one|two|three|four|five|six|seven|eight|nine|ten|"
+        r"eleven|twelve|thirteen|fourteen|fifteen|twenty-four)\s*[- ]?"
+        r"(?:calendar\s+)?(hours?|days?)\b",
         text,
     ):
-        context = text[max(0, match.start() - 120): min(len(text), match.end() + 120)]
-        if not re.search(r"free|without (?:a )?penalty|no (?:cancellation )?fee", context):
+        context = text[max(0, match.start() - 220): min(len(text), match.end() + 220)]
+        if not re.search(r"cancel|cancellation", context):
+            continue
+        if not re.search(
+            r"free|without (?:a )?penalty|no (?:cancellation )?fee|no cost|"
+            r"no charge|without charge|at no charge|at no cost",
+            context,
+        ):
             continue
         amount = int(match.group(1)) if match.group(1).isdigit() else words[match.group(1)]
         unit = match.group(2)
@@ -47,9 +57,14 @@ def _free_window_days(policy_text: str) -> int | None:
 
 def _deposit_rate(policy_text: str) -> Decimal | None:
     text = re.sub(r"\s+", " ", policy_text.lower())
-    for match in re.finditer(r"\b(\d+(?:\.\d+)?)\s*%", text):
-        context = text[max(0, match.start() - 120): min(len(text), match.end() + 120)]
-        if re.search(r"deposit|made.to.order", context):
+    number_words = {"twenty-five": "25", "twenty five": "25"}
+    normalized = text
+    for phrase, number in number_words.items():
+        normalized = re.sub(rf"\b{re.escape(phrase)}\s+percent\b", f"{number}%", normalized)
+    normalized = re.sub(r"\b(\d+(?:\.\d+)?)\s+percent\b", r"\1%", normalized)
+    for match in re.finditer(r"\b(\d+(?:\.\d+)?)\s*%", normalized):
+        context = normalized[max(0, match.start() - 180): min(len(normalized), match.end() + 180)]
+        if re.search(r"deposit|made.to.order|retain|kept", context):
             return Decimal(match.group(1))
     return None
 
