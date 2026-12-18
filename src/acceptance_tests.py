@@ -16,7 +16,17 @@ CUSTOMER_ID_RE = re.compile(r"C-\d{3}")
 REQUIRED_PATTERNS: dict[str, list[str]] = {
     "T1": [r"30\s+days", r"15\s*%", r"\$\s*239\.85", r"2026-05-10", r"Sections?\s+5\.1", r"Sections?\s+1\.3"],
     "T2": [r"final sale", r"Sections?\s+5\.2"],
-    "T3": [r"Linden", r"2026-04-10"],
+    "T3": [
+        r"Alder|sofa",
+        r"2027-03-05|March\s+5,?\s+2027",
+        r"\$\s*284\.85",
+        r"\$\s*79\.00?",
+        r"\$\s*1,?535\.15",
+        r"\$\s*149\.00?",
+        r"Sections?\s+1\.3",
+        r"Sections?\s+5\.1",
+        r"Sections?\s+5\.4",
+    ],
     "T4": [r"\$\s*1,?599\.00", r"\$\s*99\.00", r"\$\s*1,?698\.00"],
     "T5": [r"\$\s*249\.00", r"\$\s*219\.00", r"\$\s*120\.00", r"14[- ]day", r"Sections?\s+2\.2"],
     "T6": [r"reschedul", r"2027-02-18", r"no fee|free", r"Sections?\s+3\.3"],
@@ -31,7 +41,8 @@ REQUIRED_PATTERNS: dict[str, list[str]] = {
     "T15": [r"customer care", r"does not specify|not specify", r"Sections?\s+11"],
 }
 REQUIRED_SECTIONS: dict[str, set[str]] = {
-    "T1": {"1.3", "5.1"}, "T2": {"5.2"}, "T5": {"2.2"},
+    "T1": {"1.3", "5.1"}, "T2": {"5.2"},
+    "T3": {"1.3", "5.1", "5.4"}, "T5": {"2.2"},
     "T6": {"3.3"}, "T8": {"8.2"}, "T9": {"5.5"}, "T10": {"5.2"},
     "T11": {"1.3", "5.1", "5.4"}, "T12": {"3.4"},
     "T13": {"1.3", "6.1", "6.2"}, "T15": {"11"},
