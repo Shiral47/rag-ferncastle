@@ -9,6 +9,8 @@
 ## Source boundaries and security rules
 
 - Policy answers must use live RAG retrieval over `Ferncastle_Home_Policy.pdf` through Supabase pgvector. The application supplies only the top five matching chunks for the active PDF revision. Never paste the full policy into the system prompt or hardcode policy rules, fees, durations, or eligibility rules in Python.
+- During indexing, recognize only structural section headings formatted like `5. Returns` or `5.1 Return windows`. A body line beginning with a duration or amount (for example, `30 days`) is not a heading. Validate section and title metadata before embedding; keep each chunk within its parsed section.
+- Re-indexing upserts the complete parse first, then removes rows for the same PDF filename whose content hashes are no longer current. Retrieval also filters by the active PDF SHA-256.
 - Order/product answers come from `ferncastle.customers`, `products`, `orders`, and `order_items` through a fixed, parameterized `SELECT` in a read-only transaction. The database role is read-only and RLS uses transaction-local `app.current_customer_id`.
 - `current_customer_id` comes from trusted application/conversation context. The model cannot select it or pass arbitrary IDs to a database tool. Never reveal or confirm whether an order belonging to another customer exists; if an order is absent from the authorized context, say only that you can help with orders linked to the current profile.
 - Never invent order IDs, statuses, dates, prices, fees, or product facts. If a source does not provide a fact, say it is unavailable.
@@ -27,3 +29,4 @@ The support prompt in `src/support_bot.py` contains only operational boundaries 
 |---|---|---|
 | 2026-12-18 | Initial support behavior and security boundaries | Separate live policy evidence from authorized order facts; restrict identity and secrets. |
 | 2026-12-18 | Added retrieved-source citations, untrusted-note handling, and fixed-date context | Make answers traceable and resistant to instructions embedded in order notes. |
+| 2026-12-18 | Tightened numbered-heading parsing and added stale-chunk cleanup | Prevent durations such as `30 days` from becoming section metadata and make parser revisions replace stale vectors. |

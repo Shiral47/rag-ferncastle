@@ -20,7 +20,22 @@ from src.ferncastle_config import (
 )
 
 logger = logging.getLogger(__name__)
-SECTION_HEADING = re.compile(r"^(?P<section>\d+(?:\.\d+)*)(?:\.)?\s+(?P<title>.+?)\s*$")
+# In this PDF, major headings are formatted as "5. Returns" and subsections as
+# "5.1 Return windows". Requiring a literal major-section period or a decimal
+# subsection, plus an uppercase title start, excludes body lines like "30 days".
+SECTION_HEADING = re.compile(
+    r"^(?P<section>\d+(?:\.\d+)?)(?P<major_marker>\.)?\s+(?P<title>[A-Z][^\n]*?)\s*$"
+)
+
+
+def _parse_section_heading(line: str) -> re.Match[str] | None:
+    match = SECTION_HEADING.fullmatch(line)
+    if match is None:
+        return None
+    # Bare integers are not headings: body text commonly starts with "30 days".
+    if "." not in match.group("section") and not match.group("major_marker"):
+        return None
+    return match
 
 
 def sha256_file(path: str | Path) -> str:
@@ -73,7 +88,7 @@ def extract_policy_chunks(
             line = re.sub(r"\s+", " ", raw_line).strip()
             if not line:
                 continue
-            heading = SECTION_HEADING.fullmatch(line)
+            heading = _parse_section_heading(line)
             if heading and heading.group("section") == "1.1":
                 in_policy_body = True  # Skip the cover page and its table of contents.
             if not in_policy_body:
@@ -115,6 +130,7 @@ def extract_policy_chunks(
                         "source_name": path.name,
                         "source_sha256": source_sha256,
                         "section": section["section"],
+                        "title": section["section_title"],
                         "section_title": section["section_title"],
                         "page_start": section["page_start"],
                         "page_end": section["page_end"],
@@ -124,6 +140,19 @@ def extract_policy_chunks(
             )
     if not chunks:
         raise ValueError("No policy body text was extracted from the PDF.")
+    invalid_metadata = [
+        chunk
+        for chunk in chunks
+        if not re.fullmatch(r"\d+(?:\.\d+)?", chunk["section"])
+        or not chunk["section_title"]
+        or not chunk["section_title"][0].isupper()
+    ]
+    if invalid_metadata:
+        raise ValueError(
+            "Policy heading parser produced invalid section metadata; "
+            f"first value was {invalid_metadata[0]['section']!r}/"
+            f"{invalid_metadata[0]['section_title']!r}."
+        )
     return source_sha256, chunks
 
 
@@ -151,9 +180,40 @@ def index_policy(pdf_path: str | Path, batch_size: int = 64) -> dict[str, Any]:
             rows, on_conflict="content_hash"
         ).execute()
 
+    # Upsert the complete current parse first, then remove obsolete rows for
+    # this PDF filename (including chunks created by an older parser revision).
+    current_hashes = {chunk["content_hash"] for chunk in chunks}
+    existing = (
+        supabase.table("policy_chunks")
+        .select("id,content_hash")
+        .eq("source_name", Path(pdf_path).name)
+        .range(0, 9999)
+        .execute()
+        .data
+        or []
+    )
+    stale_ids = [
+        row["id"] for row in existing if row["content_hash"] not in current_hashes
+    ]
+    for offset in range(0, len(stale_ids), 100):
+        supabase.table("policy_chunks").delete().in_(
+            "id", stale_ids[offset : offset + 100]
+        ).execute()
+
+    section_titles = list(
+        dict.fromkeys((chunk["section"], chunk["section_title"]) for chunk in chunks)
+    )
+
     logger.info(
-        "policy_index_complete source_sha256=%s chunk_count=%d",
+        "policy_index_complete source_sha256=%s chunk_count=%d stale_removed=%d sections=%s",
         source_sha256,
         len(chunks),
+        len(stale_ids),
+        section_titles,
     )
-    return {"source_sha256": source_sha256, "chunk_count": len(chunks)}
+    return {
+        "source_sha256": source_sha256,
+        "chunk_count": len(chunks),
+        "stale_chunks_removed": len(stale_ids),
+        "sections": section_titles,
+    }

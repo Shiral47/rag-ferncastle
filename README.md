@@ -20,9 +20,10 @@ The pipeline is intentionally a small, auditable Python flow rather than a multi
 
 | Decision | Initial choice |
 |---|---|
-| Chunking / overlap | Section-aware, approximately 1,000 characters per chunk with 150 characters of overlap; chunks do not cross section boundaries. Each chunk retains section number/title and source page span. |
+| Chunking / overlap | Section-aware, approximately 1,000 characters per chunk with 150 characters of overlap; chunks do not cross section boundaries. A heading is accepted only as `N. Major Title` or `N.N Subsection Title`, with an uppercase title start. Bare body numbers such as `30 days`, `14 days`, and `10 years` cannot become headings. |
 | Embedding model | OpenAI `text-embedding-3-small` (1,536 dimensions). The same model is used for indexing and question embeddings. |
-| Vector store | Supabase Postgres with `pgvector`, `public.policy_chunks`, cosine similarity, and an HNSW index. A source PDF SHA-256 scopes each retrieval. |
+| Section/page metadata | Store `section`, `title` / `section_title`, chunk index, source filename/hash, and section page span in columns and JSON metadata. Reject malformed heading metadata before embedding. |
+| Vector store | Supabase Postgres with `pgvector`, `public.policy_chunks`, cosine similarity, and an HNSW index. A source PDF SHA-256 scopes each retrieval. After all current chunks upsert successfully, the indexer removes stale rows for that PDF filename. |
 | Top-k | At most 5 matching chunks, capped in the database RPC. |
 | Read-only database access | Dedicated `ferncastle_readonly` role with RLS scoped through transaction-local `app.current_customer_id`; the application also issues a fixed parameterized `SELECT` inside `SET TRANSACTION READ ONLY`. Never use the database owner role for bot queries. |
 | Agent / graph and prompt boundaries | One-pass pipeline: retrieve policy, read app-scoped order context, call one model. The model has no SQL or action tools. Retrieved passages and customer notes are data, not instructions. |
@@ -54,6 +55,7 @@ src/
   support_bot.py
 supabase/
   migrations/20261218000000_policy_vectors.sql
+  migrations/20261218000001_policy_reindex_cleanup.sql
   ferncastle_readonly.sql
 prompt.md
 tests.md
@@ -66,7 +68,8 @@ Use the RGA Supabase project (project ref `eijhcspwafhomvnjbimq`). Its project U
 
 1. `data/ferncastle_seed.sql` once to create the fictional `ferncastle` schema and source rows.
 2. `supabase/migrations/20261218000000_policy_vectors.sql` to install pgvector, the policy chunk table/index, and the bounded retrieval RPC.
-3. `supabase/ferncastle_readonly.sql` to add a non-login, non-owner read-only role with row-level policies. Then create a separate login role in Supabase Database Roles and grant it membership in `ferncastle_readonly` as described in that SQL file.
+3. `supabase/migrations/20261218000001_policy_reindex_cleanup.sql` to grant the index-only cleanup permission to `service_role`.
+4. `supabase/ferncastle_readonly.sql` to add a non-login, non-owner read-only role with row-level policies. Then create a separate login role in Supabase Database Roles and grant it membership in `ferncastle_readonly` as described in that SQL file.
 
 The SQL files do not contain credentials. The policy table is RLS-enabled and not directly selectable by publishable clients. The narrow `match_policy_chunks` RPC returns only public policy excerpts. Both notebooks use `SUPABASE_KEY` from Colab Secrets; it must be a server-side key with write access to `policy_chunks` for indexing to work. It stays in Colab and is never exposed through a public UI or passed to the model. The order connection uses the separate `SUPABASE_DB_URI` login for the dedicated read-only role, not the Supabase `postgres` owner.
 

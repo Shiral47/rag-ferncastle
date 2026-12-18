@@ -2,6 +2,14 @@
 
 Set `current_customer_id` through the trusted caller argument for each case. For every run, capture the structured RAG trace (chunk ID, section/page metadata, similarity, source hash) and the database trace (`schema=ferncastle`, tables, read-only state, returned row count). The language model must receive order rows only for the supplied customer. Never store API credentials or customer outputs in the committed notebook.
 
+## Indexing metadata regression checklist
+
+- Parse actual headings such as `5.1 Return windows` and `5.4 Fees and refunds` as section/title pairs; retain source page spans in both columns and JSON metadata.
+- Confirm body lines beginning `30 days`, `14 days`, `10 years`, `1 year`, or `6 or 12 interest-free...` do not match the heading parser.
+- Verify the expected policy section map includes `1.1`–`1.3`, `2.1`–`2.2`, `3.1`–`3.4`, `4.1`–`4.2`, `5.1`–`5.5`, `6.1`–`6.2`, `7.1`–`7.3`, `8.1`–`8.2`, plus major sections `9`–`11`.
+- Re-run indexing twice. The second run should add no duplicate current chunks; obsolete hashes for `Ferncastle_Home_Policy.pdf` should be removed after the successful upsert.
+- Query RAG for return windows and fees; results should cite `5.1` and `5.4` with titles `Return windows` and `Fees and refunds`, never values such as `section=30, title=days`.
+
 | ID | Customer ID / name | Exact prompt text | Required facts, dates, amounts, citations | Verification evidence | Result |
 |---|---|---|---|---|---|
 | T1 | C-112 / Sam Rivera | What was the return period for the bed in FC-24031, and what restocking fee applied? | Bed delivered 2026-04-10; Section 5.1 gives beds 30 days and 15% restocking fee. Section 1.3 defines calendar day counting. Its window ended 2026-05-10, so it is expired as of fixed today 2027-02-15. Paid item price $1,599; 15% is $239.85. Cite (Sections 1.3 and 5.1). | RAG: return window and counting chunks. DB: FC-24031 and line(s), read-only C-112 scope. | ☐ |

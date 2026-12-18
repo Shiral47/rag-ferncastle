@@ -26,7 +26,7 @@ create index if not exists policy_chunks_source_sha256_idx
 
 alter table public.policy_chunks enable row level security;
 revoke all on public.policy_chunks from anon, authenticated;
-grant select, insert, update on public.policy_chunks to service_role;
+grant select, insert, update, delete on public.policy_chunks to service_role;
 grant usage, select on sequence public.policy_chunks_id_seq to service_role;
 
 create or replace function public.match_policy_chunks(
