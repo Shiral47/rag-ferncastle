@@ -38,3 +38,13 @@ Set `current_customer_id` through the trusted caller argument for each case. In 
 ## 1-cent rounding notes
 
 Order and tool calculations use Python `Decimal` with `ROUND_HALF_UP` to cents. Current seed rows produce no one-cent discrepancies in the checks above. Record any discovered case with the exact inputs, unrounded result, expected display, and chosen rounding rule. The policy-derived percentage examples in T1, T8, and T11 have exact cent results for the supplied data.
+
+## Full run answers and outcomes
+
+Run **Run T1–T15** in `notebooks/02_support_bot.ipynb` to execute each checklist prompt with a fresh history and its table-designated customer. The runner writes the exact full answer, objective check results, retrieved sections/chunk IDs, deterministic calculation summaries, and LangSmith trace link into the generated block below. A missing requirement remains a `FAIL`; review the reported checks, make and record the code fix, then rerun. Each LangSmith trace contains the real retrieved policy chunk text and the scoped customer/order rows read by that run. Do not share the trace publicly.
+
+<!-- TEST_RUN_RESULTS_START -->
+## Latest executed results
+
+Not run yet. The local workspace lacks the project dependencies and cannot access the Colab Secrets needed for live model, Supabase, and LangSmith calls. Run the suite from Colab to populate the full answer records below.
+<!-- TEST_RUN_RESULTS_END -->

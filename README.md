@@ -84,9 +84,11 @@ In each Colab notebook, open the **Secrets** panel and add:
 | `SUPABASE_URL` | Supabase API endpoint |
 | `SUPABASE_KEY` | Server-side Supabase key used by both notebooks; must be able to upsert `policy_chunks` during indexing |
 | `SUPABASE_DB_URI` | Dedicated database login that inherits `ferncastle_readonly` |
-| `LANGSMITH_API_KEY` | Optional key loaded for future LangSmith instrumentation; the current trace evidence is structured local logging |
+| `LANGSMITH_API_KEY` | Optional key for LangSmith traces of policy retrieval, scoped database rows, OpenAI/tool calls, and answers |
 
-Secrets are read by `get_secret()` from `google.colab.userdata.get(...)` first, with `os.environ.get(...)` as the local fallback. The code never prints or writes secret values. Structured retrieval and database logs are the active trace evidence; the optional LangSmith key is loaded without enabling external tracing. Do not paste secrets into notebook cells, source, prompts, screenshots, or logs. Never commit `.env` files. Clear all notebook cell outputs before committing; outputs can contain answers, customer data, logs, or accidentally exposed credentials.
+Secrets are read by `get_secret()` from `google.colab.userdata.get(...)` first, with `os.environ.get(...)` as the local fallback. The code never prints or persists secret values; the LangSmith key is placed in the current process environment only to initialize the SDK. With `LANGSMITH_API_KEY` configured, traces go to the `ferncastle-support-bot` project. Traces contain retrieved policy chunks, the selected customer's scoped order rows (including notes), model messages, calculations, and answers; use a private workspace and do not share trace links publicly. Do not paste secrets into notebook cells, source, prompts, screenshots, or logs. Never commit `.env` files. Clear all notebook cell outputs before committing; outputs can contain answers, customer data, logs, or accidentally exposed credentials.
+
+Install `langsmith` from `requirements.lock`. The support notebook enables tracing when the optional `LANGSMITH_API_KEY` Colab Secret is present and shows a trace link after each answer. Its **Run T1–T15** control writes each full answer, check outcomes, and trace link into the generated results section of `tests.md` in the Colab working copy. Download the updated `tests.md` to retain the records in the Git repository.
 
 ## Chat in Colab
 

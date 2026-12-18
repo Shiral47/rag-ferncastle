@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from openai import OpenAI
+from langsmith import traceable
 from supabase import Client, create_client
 
 from src.ferncastle_config import (
@@ -26,6 +27,7 @@ def _policy_client() -> Client:
     )
 
 
+@traceable(name="Supabase policy retrieval", run_type="retriever")
 def retrieve_policy(
     question: str,
     pdf_path: str | Path,

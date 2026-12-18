@@ -15,6 +15,7 @@ CHUNK_SIZE_CHARS = 1000
 CHUNK_OVERLAP_CHARS = 150
 TOP_K_CHUNKS = 5
 POLICY_SOURCE_NAME = "Ferncastle_Home_Policy.pdf"
+LANGSMITH_PROJECT = "ferncastle-support-bot"
 
 
 def get_secret(name: str, required: bool = True) -> str | None:
@@ -43,7 +44,19 @@ def get_secret(name: str, required: bool = True) -> str | None:
     return None
 
 
-def langsmith_key_present() -> bool:
-    """Load the optional LangSmith key without exposing it to notebook output."""
+def configure_langsmith() -> bool:
+    """Enable optional in-memory LangSmith tracing using the Colab secret."""
     key = get_secret("LANGSMITH_API_KEY", required=False)
-    return bool(key)
+    if not key:
+        os.environ["LANGSMITH_TRACING"] = "false"
+        return False
+    # In-memory process configuration only. Never persist or print the key.
+    os.environ["LANGSMITH_API_KEY"] = key
+    os.environ["LANGSMITH_TRACING"] = "true"
+    os.environ["LANGSMITH_PROJECT"] = LANGSMITH_PROJECT
+    return True
+
+
+def langsmith_key_present() -> bool:
+    """Compatibility helper; configures tracing without revealing the key."""
+    return configure_langsmith()

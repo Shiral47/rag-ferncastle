@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 import psycopg
+from langsmith import traceable
 from psycopg.rows import dict_row
 
 from src.ferncastle_config import FIXED_TODAY, get_secret
@@ -78,6 +79,7 @@ def _customer_context(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+@traceable(name="Read-only scoped customer orders", run_type="tool")
 def get_customer_orders(current_customer_id: str) -> dict[str, Any]:
     """Return the active customer's profile and orders, with exact money facts.
 

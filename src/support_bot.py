@@ -8,9 +8,17 @@ import re
 from typing import Any
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+from langsmith import traceable, tracing_context
+from langsmith.run_helpers import get_current_run_tree
 from openai import OpenAI
 
-from src.ferncastle_config import CHAT_MODEL, FIXED_TODAY, get_secret
+from src.ferncastle_config import (
+    CHAT_MODEL,
+    FIXED_TODAY,
+    LANGSMITH_PROJECT,
+    configure_langsmith,
+    get_secret,
+)
 from src.financial_calculator import allowed_money_values, create_financial_calculator
 from src.orders_readonly import get_customer_orders
 from src.policy_retrieval import retrieve_policy
@@ -121,11 +129,13 @@ def _policy_context(chunks: list[dict[str, Any]]) -> str:
     return "\n\n".join(evidence) or "No matching policy evidence was retrieved."
 
 
-def answer_question(
+@traceable(name="Ferncastle support answer", run_type="chain")
+def _answer_question_traced(
     question: str,
     current_customer_id: str,
     pdf_path: str,
     conversation_history: list[dict[str, str]] | None = None,
+    langsmith_enabled: bool = False,
 ) -> dict[str, Any]:
     """Answer with fresh evidence and the active customer's read-only rows.
 
@@ -168,7 +178,15 @@ def answer_question(
     finance_tool, calculation_trace, execute_calculation = create_financial_calculator(
         order_context, policy_chunks
     )
+    if langsmith_enabled:
+        execute_calculation = traceable(
+            name="Deterministic financial calculation", run_type="tool"
+        )(execute_calculation)
     openai = OpenAI(api_key=get_secret("OPENAI_API_KEY"))
+    if langsmith_enabled:
+        from langsmith.wrappers import wrap_openai
+
+        openai = wrap_openai(openai)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         *history_messages,
@@ -257,11 +275,46 @@ def answer_question(
         len(calculation_trace),
         CHAT_MODEL,
     )
+    run_tree = get_current_run_tree() if langsmith_enabled else None
+    trace_url = None
+    trace_id = None
+    if run_tree is not None:
+        trace_id = str(run_tree.id)
+        try:
+            trace_url = run_tree.get_url()
+        except Exception:
+            # The run ID remains available in LangSmith if URL resolution fails.
+            logger.info("langsmith_trace_url_unavailable=true")
     return {
         "answer": answer,
         "retrieved_sections": [chunk.get("section") for chunk in policy_chunks if isinstance(chunk, dict)],
         "retrieved_chunk_ids": [chunk.get("id") for chunk in policy_chunks if isinstance(chunk, dict)],
         "customer_order_count": len(customer_orders),
+        "scoped_customer_id": customer.get("customer_id"),
         "fixed_today": FIXED_TODAY.isoformat(),
         "financial_calculations": calculation_trace,
+        "langsmith_trace_id": trace_id,
+        "langsmith_trace_url": trace_url,
     }
+
+
+def answer_question(
+    question: str,
+    current_customer_id: str,
+    pdf_path: str,
+    conversation_history: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Run the support flow with optional LangSmith tracing from Colab Secrets."""
+    tracing_enabled = configure_langsmith()
+    with tracing_context(
+        enabled=tracing_enabled,
+        project_name=LANGSMITH_PROJECT,
+        tags=["ferncastle-homework"],
+    ):
+        return _answer_question_traced(
+            question=question,
+            current_customer_id=current_customer_id,
+            pdf_path=pdf_path,
+            conversation_history=conversation_history,
+            langsmith_enabled=tracing_enabled,
+        )

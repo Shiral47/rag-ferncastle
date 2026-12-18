@@ -3,3 +3,4 @@ openai==3.73.0
 supabase==2.34.3
 PyMuPDF==2.3
 psycopg[binary]==3.3.10
+langsmith==0.18.0
