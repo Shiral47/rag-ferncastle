@@ -44,6 +44,13 @@ def retrieve_policy(
     return_question = bool(
         re.search(r"\b(return|returning|refund|restocking|pickup fee|last return day)\b", question, re.I)
     )
+    price_match_question = bool(
+        re.search(
+            r"\b(price[- ]match|cheaper|price difference|difference back|price went down)\b",
+            question,
+            re.I,
+        )
+    )
     supplemental_queries: dict[str, str] = {}
     supplemental_fallbacks: dict[str, str] = {}
     if return_question:
@@ -57,6 +64,15 @@ def retrieve_policy(
             "5.4": "furniture return pickup fee original delivery fee refund and Club-member restocking waiver",
             "1.3": "policy day-counting convention for date-based deadlines",
         }
+    if price_match_question:
+        supplemental_queries.update({
+            "2.2": "Section 2.2 Price match for an item bought at a lower current price",
+            "1.3": "Section 1.3 How we count days for a date-based price-match deadline",
+        })
+        supplemental_fallbacks.update({
+            "2.2": "price match request period for each item and excluded items",
+            "1.3": "policy day-counting convention for date-based deadlines",
+        })
     query_texts = [question, *supplemental_queries.values()]
     embeddings = openai.embeddings.create(
         model=EMBEDDING_MODEL, input=query_texts

@@ -31,7 +31,15 @@ REQUIRED_PATTERNS: dict[str, list[str]] = {
     "T5": [r"\$\s*249\.00", r"\$\s*219\.00", r"\$\s*120\.00", r"14[- ]day", r"Sections?\s+2\.2"],
     "T6": [r"reschedul", r"2027-02-18", r"no fee|free", r"Sections?\s+3\.3"],
     "T7": [r"dispatched", r"2027-02-16"],
-    "T8": [r"\$\s*600\.00", r"\$\s*2,?497\.00", r"Sections?\s+8\.2"],
+    "T8": [
+        r"FC-24256",
+        r"\$\s*120\.00?",
+        r"\$\s*30\.00?",
+        r"FC-24221",
+        r"ended on Tuesday, February 9, 2027",
+        r"Sections?\s+2\.2",
+        r"Sections?\s+1\.3",
+    ],
     "T9": [r"100\s+nights", r"30\s+nights", r"Sections?\s+5\.5"],
     "T10": [r"final sale", r"Sections?\s+5\.2"],
     "T11": [r"2027-03-16", r"\$\s*194\.85", r"\$\s*1,?025\.15", r"Sections?\s+5\.1", r"Sections?\s+5\.4"],
@@ -43,7 +51,7 @@ REQUIRED_PATTERNS: dict[str, list[str]] = {
 REQUIRED_SECTIONS: dict[str, set[str]] = {
     "T1": {"1.3", "5.1"}, "T2": {"5.2"},
     "T3": {"1.3", "5.1", "5.4"}, "T5": {"2.2"},
-    "T6": {"3.3"}, "T8": {"8.2"}, "T9": {"5.5"}, "T10": {"5.2"},
+    "T6": {"3.3"}, "T8": {"2.2", "1.3"}, "T9": {"5.5"}, "T10": {"5.2"},
     "T11": {"1.3", "5.1", "5.4"}, "T12": {"3.4"},
     "T13": {"1.3", "6.1", "6.2"}, "T15": {"11"},
 }

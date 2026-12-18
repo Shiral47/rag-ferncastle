@@ -22,6 +22,7 @@ from src.ferncastle_config import (
 from src.financial_calculator import allowed_money_values, create_financial_calculator
 from src.orders_readonly import get_customer_orders
 from src.policy_retrieval import retrieve_policy
+from src.price_match_estimator import build_price_match_answer
 from src.return_estimator import build_return_answer
 
 logger = logging.getLogger(__name__)
@@ -189,10 +190,33 @@ def _answer_question_traced(
             name="Deterministic financial calculation", run_type="tool"
         )(execute_calculation)
 
+    retrieved_section_ids = {str(chunk.get("section")) for chunk in policy_chunks}
+    price_match_question = bool(
+        re.search(
+            r"\b(price[- ]match|cheaper|price difference|difference back|price went down)\b",
+            question,
+            re.I,
+        )
+    )
+    missing_price_match_sections = price_match_question and not {"2.2", "1.3"}.issubset(
+        retrieved_section_ids
+    )
+    deterministic_price_match = (
+        "I couldn't retrieve the price-match policy and date-counting sections "
+        "needed to check these orders. Please try again or contact customer care."
+        if missing_price_match_sections
+        else build_price_match_answer(
+            question=question,
+            order_context=order_context,
+            policy_chunks=policy_chunks,
+            fixed_today=FIXED_TODAY,
+            execute_calculation=execute_calculation,
+        )
+    )
+
     return_question = bool(
         re.search(r"\b(return|returning|restock|pickup fee)\b", question, re.I)
     )
-    retrieved_section_ids = {str(chunk.get("section")) for chunk in policy_chunks}
     missing_return_sections = return_question and not {"5.1", "5.4"}.issubset(
         retrieved_section_ids
     )
@@ -208,13 +232,15 @@ def _answer_question_traced(
             execute_calculation=execute_calculation,
         )
     )
-    if deterministic_return:
-        issues = [] if missing_return_sections else _answer_issues(
-            deterministic_return, order_context, policy_chunks, calculation_trace
+    deterministic_answer = deterministic_price_match or deterministic_return
+    missing_required_policy = missing_price_match_sections or missing_return_sections
+    if deterministic_answer:
+        issues = [] if missing_required_policy else _answer_issues(
+            deterministic_answer, order_context, policy_chunks, calculation_trace
         )
         if not issues:
             logger.info(
-                "support_answer_complete policy_chunks=%d scoped_orders=%d calculations=%d path=deterministic_return",
+                "support_answer_complete policy_chunks=%d scoped_orders=%d calculations=%d path=deterministic_answer",
                 len(policy_chunks), len(customer_orders), len(calculation_trace),
             )
             run_tree = get_current_run_tree() if langsmith_enabled else None
@@ -227,7 +253,7 @@ def _answer_question_traced(
                 except Exception:
                     logger.info("langsmith_trace_url_unavailable=true")
             return {
-                "answer": deterministic_return,
+                "answer": deterministic_answer,
                 "retrieved_sections": [chunk.get("section") for chunk in policy_chunks],
                 "retrieved_chunk_ids": [chunk.get("id") for chunk in policy_chunks],
                 "customer_order_count": len(customer_orders),
