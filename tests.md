@@ -41,7 +41,7 @@ Order and tool calculations use Python `Decimal` with `ROUND_HALF_UP` to cents. 
 
 ## Full run answers and outcomes
 
-Run **Run T1–T15** in `notebooks/02_support_bot.ipynb` to execute each checklist prompt with a fresh history and its table-designated customer. The runner writes the exact full answer, objective check results, retrieved sections/chunk IDs, deterministic calculation summaries, and LangSmith trace link into the generated block below. A missing requirement remains a `FAIL`; review the reported checks, make and record the code fix, then rerun. Each LangSmith trace contains the real retrieved policy chunk text and the scoped customer/order rows read by that run. Do not share the trace publicly.
+Run **Run T1–T15** in `notebooks/02_support_bot.ipynb` to execute each checklist prompt with a fresh history and its table-designated customer. The runner displays each full answer, objective check results, retrieved sections/chunk IDs, and LangSmith trace link in the current Colab output only. It does not save results to `tests.md` or another file. Record any results you want to retain manually. A missing requirement remains a `FAIL`; review the reported checks, make and record the code fix, then rerun. Each LangSmith trace contains the real retrieved policy chunk text and the scoped customer/order rows read by that run. Do not share the trace publicly.
 
 <!-- TEST_RUN_RESULTS_START -->
 ## Latest executed results
