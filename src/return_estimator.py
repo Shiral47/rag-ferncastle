@@ -25,7 +25,10 @@ def _return_window(section_text: str, product_category: str) -> tuple[int, str, 
     if not category:
         return None
     for line in section_text.splitlines():
-        words = {_singular(word.lower()) for word in re.findall(r"[a-z]+", line)}
+        words = {
+            _singular(word.lower())
+            for word in re.findall(r"[a-z]+", line, flags=re.I)
+        }
         if category not in words:
             continue
         duration = re.search(r"\b(\d+)\s*(days?|nights?)\b", line, re.I)
@@ -51,6 +54,10 @@ def _policy_fee(text: str, phrase: str) -> Decimal | None:
 
 def _format_date(value: date) -> str:
     return f"{value:%A, %B} {value.day}, {value.year}"
+
+
+def _display_money(value: Decimal) -> str:
+    return f"${value:,.2f}"
 
 
 def build_return_answer(
@@ -105,10 +112,15 @@ def build_return_answer(
             product_words = {
                 _singular(word.lower())
                 for word in re.findall(
-                    r"[a-z]+", f"{item.get('product_name', '')} {item.get('category', '')}"
+                    r"[a-z]+",
+                    f"{item.get('product_name', '')} {item.get('category', '')}",
+                    flags=re.I,
                 )
             }
-            query_words = {_singular(word.lower()) for word in re.findall(r"[a-z]+", question)}
+            query_words = {
+                _singular(word.lower())
+                for word in re.findall(r"[a-z]+", question, flags=re.I)
+            }
             if not product_words.intersection(query_words):
                 continue
             item_terms = _return_window(return_policy, str(item.get("category") or ""))
@@ -171,11 +183,11 @@ def build_return_answer(
     )
     answer_lines = [
         f"Yes. Based on the delivery date, your {item_name} can be returned until {_format_date(deadline)} {date_citation}.",
-        f"The item price paid was ${money(item_price)}.",
+        f"The item price paid was {_display_money(item_price)}.",
     ]
     if restock_rate is not None:
         rate_text = format(restock_rate.normalize(), "f")
-        standard_text = f"The standard restocking fee is {rate_text}% (${money(standard_restock)})."
+        standard_text = f"The standard restocking fee is {rate_text}% ({_display_money(standard_restock)})."
         if waiver_supported:
             if restock_applies:
                 standard_text += f" It is waived for Ferncastle Club members; your profile is not a Club member, so it applies to this estimate {section_5_4_citation}."
@@ -186,15 +198,15 @@ def build_return_answer(
         answer_lines.append(standard_text)
     if white_glove:
         answer_lines.append(
-            f"The white-glove pickup fee is ${money(pickup_fee)} per pickup {section_5_4_citation}."
+            f"The white-glove pickup fee is {_display_money(pickup_fee)} per pickup {section_5_4_citation}."
         )
     if re.search(r"original delivery fee.{0,100}not refunded", terms, re.I):
         answer_lines.append(
-            f"The original delivery fee of ${money(original_delivery)} is non-refundable and is not deducted again from the item-refund estimate {section_5_4_citation}."
+            f"The original delivery fee of {_display_money(original_delivery)} is non-refundable and is not deducted again from the item-refund estimate {section_5_4_citation}."
         )
     answer_lines.append(
-        f"Your estimated refund is ${money(refund)}"
-        + (f" (${money(item_price)} - ${money(standard_restock)} - ${money(applicable_pickup)})." if restock_applies and standard_restock else f" (${money(item_price)} - ${money(applicable_pickup)}).")
+        f"Your estimated refund is {_display_money(refund)}"
+        + (f" ({_display_money(item_price)} - {_display_money(standard_restock)} - {_display_money(applicable_pickup)})." if restock_applies and standard_restock else f" ({_display_money(item_price)} - {_display_money(applicable_pickup)}).")
     )
     answer_lines.append("Contact customer care before the return window closes to request the return; this estimate does not initiate one.")
     condition_policy = _section_text(policy_chunks, "5.3")
