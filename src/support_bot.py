@@ -262,6 +262,25 @@ def _answer_question_traced(
         issues = [] if missing_required_policy else _answer_issues(
             deterministic_answer, order_context, policy_chunks, calculation_trace
         )
+        cancellation_path = None
+        if cancellation_question:
+            if issues:
+                logger.warning(
+                    "cancellation_answer_validation_failed issues=%s calculations=%d; model fallback blocked",
+                    issues,
+                    len(calculation_trace),
+                )
+                deterministic_answer = (
+                    "I couldn't verify a complete cancellation estimate from the current policy and order facts. "
+                    "Please contact customer care with the order details."
+                )
+                cancellation_path = "cancellation_needs_clarification"
+                issues = []
+            else:
+                cancellation_path = (
+                    "deterministic_cancellation" if calculation_trace
+                    else "cancellation_needs_clarification"
+                )
         if not issues:
             logger.info(
                 "support_answer_complete policy_chunks=%d scoped_orders=%d calculations=%d path=deterministic_answer",
@@ -280,8 +299,7 @@ def _answer_question_traced(
                 "answer": deterministic_answer,
                 "answer_path": (
                     "deterministic_price_match" if deterministic_price_match
-                    else "deterministic_cancellation" if cancellation_question and calculation_trace
-                    else "cancellation_needs_clarification" if cancellation_question
+                    else cancellation_path if cancellation_question
                     else "deterministic_return" if deterministic_return
                     else "deterministic_policy_fallback"
                 ),
