@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 from src.financial_calculator import money
 
-CANCELLATION_ESTIMATOR_VERSION = 2
+CANCELLATION_ESTIMATOR_VERSION = 3
 
 
 def _section_text(chunks: list[dict[str, Any]], section: str) -> str:
@@ -26,6 +26,20 @@ def _format_date(value: date) -> str:
 def _free_window_days(policy_text: str) -> int | None:
     """Read the free-cancellation window duration from the retrieved section."""
     text = re.sub(r"\s+", " ", policy_text.lower())
+    # Some policies express the window relative to the order date instead of
+    # as a numeric duration (for example, "on the order date or on the next day").
+    relative_day = re.search(
+        r"\border date\b.{0,80}\b(?:next|following) day\b", text
+    )
+    if relative_day:
+        context = text[max(0, relative_day.start() - 100): relative_day.end()]
+        if re.search(
+            r"free|without (?:a )?penalty|no (?:cancellation )?fee|no cost|"
+            r"no charge|without charge|at no charge|at no cost",
+            context,
+        ):
+            return 1
+
     words = {
         "a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
         "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
