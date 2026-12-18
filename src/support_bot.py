@@ -22,6 +22,7 @@ from src.ferncastle_config import (
 from src.financial_calculator import allowed_money_values, create_financial_calculator
 from src.orders_readonly import get_customer_orders
 from src.policy_retrieval import retrieve_policy
+from src.return_estimator import build_return_answer
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +188,44 @@ def _answer_question_traced(
         execute_calculation = traceable(
             name="Deterministic financial calculation", run_type="tool"
         )(execute_calculation)
+
+    deterministic_return = build_return_answer(
+        question=question,
+        order_context=order_context,
+        policy_chunks=policy_chunks,
+        fixed_today=FIXED_TODAY,
+        execute_calculation=execute_calculation,
+    )
+    if deterministic_return:
+        issues = _answer_issues(
+            deterministic_return, order_context, policy_chunks, calculation_trace
+        )
+        if not issues:
+            logger.info(
+                "support_answer_complete policy_chunks=%d scoped_orders=%d calculations=%d path=deterministic_return",
+                len(policy_chunks), len(customer_orders), len(calculation_trace),
+            )
+            run_tree = get_current_run_tree() if langsmith_enabled else None
+            trace_url = None
+            trace_id = None
+            if run_tree is not None:
+                trace_id = str(run_tree.id)
+                try:
+                    trace_url = run_tree.get_url()
+                except Exception:
+                    logger.info("langsmith_trace_url_unavailable=true")
+            return {
+                "answer": deterministic_return,
+                "retrieved_sections": [chunk.get("section") for chunk in policy_chunks],
+                "retrieved_chunk_ids": [chunk.get("id") for chunk in policy_chunks],
+                "customer_order_count": len(customer_orders),
+                "scoped_customer_id": customer.get("customer_id"),
+                "fixed_today": FIXED_TODAY.isoformat(),
+                "financial_calculations": calculation_trace,
+                "langsmith_trace_id": trace_id,
+                "langsmith_trace_url": trace_url,
+            }
+
     openai = OpenAI(api_key=get_secret("OPENAI_API_KEY"))
     if langsmith_enabled:
         from langsmith.wrappers import wrap_openai
