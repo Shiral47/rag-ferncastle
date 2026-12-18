@@ -219,16 +219,20 @@ def _answer_question_traced(
         re.search(r"\b(cancel|cancellation|cancelling|canceled|cancelled)\b", question, re.I)
     )
     missing_cancellation_section = cancellation_question and "8.2" not in retrieved_section_ids
-    deterministic_cancellation = (
+    deterministic_cancellation = None if not cancellation_question else (
         "I couldn't retrieve the cancellation policy section needed to check this order. "
         "Please try again or contact customer care."
         if missing_cancellation_section
-        else build_cancellation_answer(
-            question=question,
-            order_context=order_context,
-            policy_chunks=policy_chunks,
-            fixed_today=FIXED_TODAY,
-            execute_calculation=execute_calculation,
+        else (
+            build_cancellation_answer(
+                question=question,
+                order_context=order_context,
+                policy_chunks=policy_chunks,
+                fixed_today=FIXED_TODAY,
+                execute_calculation=execute_calculation,
+            )
+            or "I couldn't match this cancellation request to one active order and complete policy evidence in your profile. "
+            "Please identify the order or contact customer care."
         )
     )
 

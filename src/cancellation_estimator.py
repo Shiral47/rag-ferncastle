@@ -24,12 +24,20 @@ def _format_date(value: date) -> str:
 def _free_window_days(policy_text: str) -> int | None:
     """Read the free-cancellation window duration from the retrieved section."""
     text = re.sub(r"\s+", " ", policy_text.lower())
+    words = {
+        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+        "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+        "twelve": 12, "twenty-four": 24,
+    }
     # Match a duration only when the nearby sentence refers to free cancellation.
-    for match in re.finditer(r"\b(\d+)\s*(hours?|days?)\b", text):
+    for match in re.finditer(
+        r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty-four)\s*(hours?|days?)\b",
+        text,
+    ):
         context = text[max(0, match.start() - 120): min(len(text), match.end() + 120)]
         if not re.search(r"free|without (?:a )?penalty|no (?:cancellation )?fee", context):
             continue
-        amount = int(match.group(1))
+        amount = int(match.group(1)) if match.group(1).isdigit() else words[match.group(1)]
         unit = match.group(2)
         return max(1, math.ceil(amount / 24)) if unit.startswith("hour") else amount
     return None
@@ -93,6 +101,7 @@ def build_cancellation_answer(
         free_text = f"The policy's free-cancellation period lasts through {_format_date(free_until)} (Section 8.2)."
     else:
         deposits: list[Decimal] = []
+        deposit_details: list[tuple[str, Decimal, Decimal, Decimal]] = []
         for item in made_to_order_items:
             try:
                 base = money(Decimal(str(item["paid_line_total"])))
@@ -102,7 +111,18 @@ def build_cancellation_answer(
                     "rate_percent": str(deposit_rate),
                     "policy_section": "8.2",
                 })
-                deposits.append(Decimal(result["result"]))
+                retained = Decimal(result["result"])
+                balance_result = execute_calculation({
+                    "operation": "subtract",
+                    "amounts": [base, money(retained)],
+                    "rate_percent": None,
+                    "policy_section": None,
+                })
+                deposits.append(retained)
+                deposit_details.append((
+                    str(item.get("product_name") or "made-to-order item"),
+                    Decimal(base), retained, Decimal(balance_result["result"]),
+                ))
             except (KeyError, ValueError, ArithmeticError):
                 return None
 
@@ -132,11 +152,30 @@ def build_cancellation_answer(
 
     order_id = str(order.get("order_id") or "")
     mto_names = ", ".join(str(item.get("product_name") or "made-to-order item") for item in made_to_order_items)
+    if fixed_today > free_until:
+        deposit_summary = "; ".join(
+            f"{deposit_rate.normalize()}% deposit retained: {_display_money(retained)} ({_display_money(price)} × {deposit_rate.normalize()}%); {_display_money(balance)} of {name} returned"
+            for name, price, retained, balance in deposit_details
+        )
+    else:
+        deposit_summary = f"no deposit retained during the free period; made-to-order item(s): {mto_names}"
     answer = [
         f"For order {order_id}, {free_text}",
-        f"It can still be cancelled, but the policy says {deposit_rate.normalize()}% of the made-to-order item's price is retained as a deposit ({_display_money(deposit)}; {mto_names}) (Section 8.2).",
-        f"Based on the recorded order total of {_display_money(order_total)}, the estimated refund is {_display_money(refund)}. This includes the recorded delivery fee; the calculation does not change or cancel the order.",
+        f"It can still be cancelled. Under Section 8.2, {deposit_summary}.",
     ]
+    other_items = [item for item in (order.get("items") or []) if not item.get("made_to_order")]
+    if other_items:
+        other_summary = "; ".join(
+            f"{item.get('product_name') or 'other item'} ({_display_money(Decimal(str(item['paid_line_total'])))})"
+            for item in other_items
+        )
+        answer.append(f"The other items, {other_summary}, are included in full in the refund.")
+    delivery_fee = Decimal(str(order.get("delivery_fee") or "0.00"))
+    if delivery_fee:
+        answer.append(f"The recorded delivery fee of {_display_money(delivery_fee)} is included in full.")
+    answer.append(
+        f"The recorded total paid was {_display_money(order_total)}; the estimated refund is {_display_money(refund)}. This is an estimate only and does not cancel the order."
+    )
     return "\n\n".join(answer)
 
 

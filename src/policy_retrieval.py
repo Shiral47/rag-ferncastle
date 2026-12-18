@@ -72,16 +72,16 @@ def retrieve_policy(
             "2.2": "Section 2.2 Price match for an item bought at a lower current price",
             "1.3": "Section 1.3 How we count days for a date-based price-match deadline",
         })
+        supplemental_fallbacks.update({
+            "2.2": "price match request period for each item and excluded items",
+            "1.3": "policy day-counting convention for date-based deadlines",
+        })
     if cancellation_question:
         supplemental_queries.update({
             "8.2": "Section 8.2 cancellation terms for made-to-order items and cancellation deposit",
         })
         supplemental_fallbacks.update({
             "8.2": "made-to-order cancellation free period deposit retained after cancellation",
-        })
-        supplemental_fallbacks.update({
-            "2.2": "price match request period for each item and excluded items",
-            "1.3": "policy day-counting convention for date-based deadlines",
         })
     query_texts = [question, *supplemental_queries.values()]
     embeddings = openai.embeddings.create(
