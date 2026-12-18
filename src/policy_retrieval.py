@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 def _policy_client() -> Client:
     return create_client(
-        get_secret("SUPABASE_URL"), get_secret("SUPABASE_PUBLISHABLE_KEY")
+        get_secret("SUPABASE_URL"), get_secret("SUPABASE_KEY")
     )
 
 

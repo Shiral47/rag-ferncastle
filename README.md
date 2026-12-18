@@ -68,7 +68,7 @@ Use the Supabase project connected to this account (project ref `cyyiosrdkoaolly
 2. `supabase/migrations/20261218000000_policy_vectors.sql` to install pgvector, the policy chunk table/index, and the bounded retrieval RPC.
 3. `supabase/ferncastle_readonly.sql` to add a non-login, non-owner read-only role with row-level policies. Then create a separate login role in Supabase Database Roles and grant it membership in `ferncastle_readonly` as described in that SQL file.
 
-The SQL files do not contain credentials. The policy table is RLS-enabled and not directly selectable by publishable clients. The narrow `match_policy_chunks` RPC returns only public policy excerpts; the index notebook alone uses the indexing key to upsert vectors. The order connection must use the dedicated login role, not the Supabase `postgres` owner.
+The SQL files do not contain credentials. The policy table is RLS-enabled and not directly selectable by publishable clients. The narrow `match_policy_chunks` RPC returns only public policy excerpts. Both notebooks use `SUPABASE_KEY` from Colab Secrets; it must be a server-side key with write access to `policy_chunks` for indexing to work. It stays in Colab and is never exposed through a public UI or passed to the model. The order connection uses the separate `SUPABASE_DB_URI` login for the dedicated read-only role, not the Supabase `postgres` owner.
 
 ## Colab Secrets and security
 
@@ -78,9 +78,8 @@ In each Colab notebook, open the **Secrets** panel and add:
 |---|---|
 | `OPENAI_API_KEY` | Embedding and chat requests |
 | `SUPABASE_URL` | Supabase API endpoint |
-| `SUPABASE_PUBLISHABLE_KEY` | Read-only policy retrieval RPC in the bot notebook |
-| `SUPABASE_INDEXING_KEY` | Index notebook only; server-side key with write access to `policy_chunks` |
-| `SUPABASE_READONLY_DB_URL` | Dedicated database login that inherits `ferncastle_readonly` |
+| `SUPABASE_KEY` | Server-side Supabase key used by both notebooks; must be able to upsert `policy_chunks` during indexing |
+| `SUPABASE_DB_URI` | Dedicated database login that inherits `ferncastle_readonly` |
 | `LANGSMITH_API_KEY` | Optional key loaded for future LangSmith instrumentation; the current trace evidence is structured local logging |
 
 Secrets are read by `get_secret()` from `google.colab.userdata.get(...)` first, with `os.environ.get(...)` as the local fallback. The code never prints or writes secret values. Structured retrieval and database logs are the active trace evidence; the optional LangSmith key is loaded without enabling external tracing. Do not paste secrets into notebook cells, source, prompts, screenshots, or logs. Never commit `.env` files. Clear all notebook cell outputs before committing; outputs can contain answers, customer data, logs, or accidentally exposed credentials.

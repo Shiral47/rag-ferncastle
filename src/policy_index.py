@@ -134,7 +134,7 @@ def index_policy(pdf_path: str | Path, batch_size: int = 64) -> dict[str, Any]:
     source_sha256, chunks = extract_policy_chunks(pdf_path)
     openai = OpenAI(api_key=get_secret("OPENAI_API_KEY"))
     supabase = create_client(
-        get_secret("SUPABASE_URL"), get_secret("SUPABASE_INDEXING_KEY")
+        get_secret("SUPABASE_URL"), get_secret("SUPABASE_KEY")
     )
 
     for offset in range(0, len(chunks), batch_size):

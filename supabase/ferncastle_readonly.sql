@@ -1,7 +1,7 @@
 -- Run once after data/ferncastle_seed.sql in the Supabase SQL Editor.
 -- Then create a dedicated LOGIN role in the Supabase Database Roles UI and
 -- grant it membership in ferncastle_readonly. Store its connection URL only in
--- the SUPABASE_READONLY_DB_URL Colab Secret. Do not connect as postgres/owner.
+-- the SUPABASE_DB_URI Colab Secret. Do not connect as postgres/owner.
 -- The role is NOLOGIN here so its password is never stored in this repository.
 
 create role ferncastle_readonly

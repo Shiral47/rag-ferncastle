@@ -70,7 +70,7 @@ def get_customer_orders(current_customer_id: str) -> list[dict[str, Any]]:
     if not CUSTOMER_ID_FORMAT.fullmatch(current_customer_id or ""):
         raise ValueError("A valid application-provided customer ID is required.")
 
-    database_url = get_secret("SUPABASE_READONLY_DB_URL")
+    database_url = get_secret("SUPABASE_DB_URI")
     grouped: OrderedDict[str, dict[str, Any]] = OrderedDict()
     with psycopg.connect(database_url, row_factory=dict_row) as connection:
         with connection.cursor() as cursor:
