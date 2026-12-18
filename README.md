@@ -1,6 +1,6 @@
 # Ferncastle Support Bot: RAG Meets the Orders Database
 
-A Colab homework implementation that answers policy questions with live semantic retrieval from Supabase pgvector and combines that evidence with read-only, customer-scoped order data from Postgres. The app uses one model call per turn and never gives the language model a SQL tool.
+A Colab homework implementation that answers policy questions with live semantic retrieval from Supabase pgvector and combines that evidence with read-only, customer-scoped order data from Postgres. A bounded chat-completion/tool loop gives the model only a Decimal calculator; it never receives a SQL tool.
 
 ## Colab notebooks
 
@@ -11,10 +11,10 @@ A Colab homework implementation that answers policy questions with live semantic
 
 1. `01_index_policy.ipynb` extracts the PDF body with PyMuPDF, makes reproducible section-aware chunks, embeds them, and upserts rows into `public.policy_chunks` in Supabase.
 2. `02_support_bot.ipynb` embeds each new question and invokes `match_policy_chunks` at question time. The query is restricted to the SHA-256 of the current PDF, so chunks from earlier PDF revisions cannot appear in retrieval.
-3. The support function performs one fixed, parameterized read-only query against the `ferncastle` order tables. `current_customer_id` comes from the calling application, is applied in SQL and row-level security, and is never a model tool argument.
-4. A single chat completion combines the retrieved passages and the authorized order context. The model cannot read the full PDF, choose a customer, issue SQL, or change an order.
+3. The support function performs one fixed, parameterized read-only query across `customers`, `orders`, `order_items`, and `products`. It returns the active customer's profile (including `club_member`) and only that customer's orders. `current_customer_id` comes from the calling application, is applied in SQL and row-level security, and is never a model tool argument.
+4. The chat completion combines retrieved passages and authorized order facts. The only callable tool performs bounded Decimal arithmetic using monetary values from those facts and rates/fees from retrieved policy chunks. The model cannot read the full PDF, choose a customer, issue SQL, or change an order.
 
-The pipeline is intentionally a small, auditable Python flow rather than a multi-agent graph. Structured logs record retrieved chunk IDs, section/page references, similarity, and the read-only table set/row count without logging credentials or order contents.
+The pipeline is intentionally a small, auditable Python flow rather than a multi-agent graph. Structured logs record retrieved chunk IDs, section/page references, similarity, the read-only table set/row count, and calculator-call count without logging credentials, order contents, or amounts.
 
 ## Design decisions — Yours to decide
 
@@ -26,8 +26,8 @@ The pipeline is intentionally a small, auditable Python flow rather than a multi
 | Vector store | Supabase Postgres with `pgvector`, `public.policy_chunks`, cosine similarity, and an HNSW index. A source PDF SHA-256 scopes each retrieval. After all current chunks upsert successfully, the indexer removes stale rows for that PDF filename. |
 | Top-k | At most 5 matching chunks, capped in the database RPC. |
 | Read-only database access | Dedicated `ferncastle_readonly` role with RLS scoped through transaction-local `app.current_customer_id`; the application also issues a fixed parameterized `SELECT` inside `SET TRANSACTION READ ONLY`. Never use the database owner role for bot queries. |
-| Agent / graph and prompt boundaries | One-pass pipeline: retrieve policy, read app-scoped order context, call one model. The model has no SQL or action tools. Retrieved passages and customer notes are data, not instructions. |
-| Arithmetic | Python `Decimal` computes line subtotals, assembly totals, delivery totals, and price differences from database facts. Policy percentages and eligibility are answered only from retrieved passages; no policy rates or rules are embedded in code. |
+| Agent / graph and prompt boundaries | Bounded tool-call pipeline: retrieve policy, read app-scoped order context, then call the model with a math-only Decimal tool. The model has no SQL or action tools. Retrieved passages and customer notes are data, not instructions. Unsupported output is validated and retried once. |
+| Arithmetic | Python `Decimal` computes unit/line/order totals and paid-versus-current price differences from database facts. A generic calculator accepts only amounts from the active customer's database context or retrieved policy and a percentage present in the cited retrieved section. Policy rates and eligibility are not hardcoded in Python. |
 | Date handling | `FIXED_TODAY` is the sole date constant in `src/ferncastle_config.py`. The database helper derives order age, days since delivery, and days until delivery from that fixed date. Policy thresholds come only from retrieved text. |
 | Interface | Notebook demonstration calls `answer_question(question, current_customer_id, pdf_path)`. A real UI must supply the customer ID from authenticated app/session context; do not expose a free customer-ID field. |
 | Low-cost model | `CHAT_MODEL = "gpt-4o-mini"` is defined once in `src/ferncastle_config.py`. |
@@ -49,6 +49,7 @@ notebooks/
   02_support_bot.ipynb
 src/
   ferncastle_config.py
+  financial_calculator.py
   policy_index.py
   policy_retrieval.py
   orders_readonly.py
@@ -91,7 +92,7 @@ Secrets are read by `get_secret()` from `google.colab.userdata.get(...)` first, 
 
 Run `notebooks/02_support_bot.ipynb` from top to bottom, then use its inline chat panel to send follow-up questions. The demo pins `current_customer_id` in notebook code (`C-107`) instead of accepting it from the chat. Each turn retrieves fresh policy chunks and read-only order rows for that customer, while keeping up to four prior exchanges as conversation context. Reset the chat to clear that context. The panel runs inside the notebook and does not create a public Gradio share link. For a real multi-user deployment, bind the customer ID to authenticated application state before calling `answer_question`.
 
-The order connection is explicitly read-only at transaction time and the role has no write grants. RLS applies `app.current_customer_id` to customers, orders, items, and products. `current_customer_id` is a trusted application parameter; a real app must bind it to the authenticated conversation rather than accept a customer ID chosen by the model or typed into an unauthenticated public form. Customer notes are passed as untrusted data and cannot authorize refunds or actions.
+The order connection is explicitly read-only at transaction time and the role has no write grants. RLS applies `app.current_customer_id` to customers, orders, items, and products. The result distinguishes `order_items.unit_price` (paid unit price), `products.list_price` (listed price at sale), and `products.current_price` (current price); line totals, order totals, and price deltas are calculated from the database's numeric values with `Decimal`. `current_customer_id` is a trusted application parameter; a real app must bind it to the authenticated conversation rather than accept a customer ID chosen by the model or typed into an unauthenticated public form. Customer notes are passed as untrusted data and cannot authorize refunds or actions.
 
 ## Run locally
 
