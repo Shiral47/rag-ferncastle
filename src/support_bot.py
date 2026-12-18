@@ -63,7 +63,13 @@ DOLLAR_AMOUNT_RE = re.compile(r"\$\s*([0-9][0-9,]*(?:\.\d{1,2})?)")
 TEXT_AMOUNT_RE = re.compile(r"(?<![\w.])([0-9][0-9,]*(?:\.\d{1,2})?)\s*(?:USD|dollars?)\b", re.I)
 ORDER_ID_RE = re.compile(r"\bFC-\d{5}\b")
 SECTION_CITATION_RE = re.compile(
-    r"\bSections?\s+(\d+(?:\.\d+)?(?:(?:\s*,\s*(?:and\s*)?|\s+(?:and|or)\s+)\d+(?:\.\d+)?)*)",
+    r"\bSections?\s+",
+    re.I,
+)
+SECTION_NUMBER_RE = re.compile(r"\s*(\d+(?:\.\d+)?)(?!\d|\.\d)(?!\s*[%$])")
+SECTION_LIST_NUMBER_RE = re.compile(
+    r"(?:,\s*(?:and\s*)?|\b(?:and|or)\s+)"
+    r"(\d+(?:\.\d+)?)(?!\d|\.\d)(?!\s*[%$])",
     re.I,
 )
 POLICY_CLAIM_RE = re.compile(
@@ -103,11 +109,14 @@ def _answer_issues(
         issues.append("answer mentions an order ID outside the active customer context")
 
     allowed_sections = {str(chunk.get("section")) for chunk in policy_chunks}
-    cited_sections = {
-        section
-        for group in SECTION_CITATION_RE.findall(answer)
-        for section in re.findall(r"\d+(?:\.\d+)?", group)
-    }
+    cited_sections: set[str] = set()
+    for marker in SECTION_CITATION_RE.finditer(answer):
+        remainder = answer[marker.end():]
+        number = SECTION_NUMBER_RE.match(remainder)
+        if number is None:
+            continue
+        cited_sections.add(number.group(1))
+        cited_sections.update(SECTION_LIST_NUMBER_RE.findall(remainder[number.end():]))
     if cited_sections - allowed_sections:
         issues.append("answer cites a section that was not retrieved")
     if policy_chunks and POLICY_CLAIM_RE.search(answer) and not cited_sections:
