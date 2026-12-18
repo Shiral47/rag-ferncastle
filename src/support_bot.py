@@ -48,7 +48,12 @@ in the authorized database context. Use the tool for subsequent sums or
 subtractions too; never do financial arithmetic mentally or in prose. Do not
 state a policy-derived amount if the retrieved evidence or available order facts
 are insufficient to calculate it. Format every USD amount with `$` and two
-decimal places.
+decimal places. For a requested refund or net amount, calculate every needed
+stage: use one calculator call for each percentage, then further calculator
+calls for the final sum or subtraction. Do not stop after calculating only a
+percentage fee. Include original delivery or assembly fees in a refund only
+when the retrieved policy says they affect that refund. If the required
+arithmetic cannot be completed with the calculator, do not state a net amount.
 If facts are missing or ambiguous, say so clearly."""
 
 DOLLAR_AMOUNT_RE = re.compile(r"\$\s*([0-9][0-9,]*(?:\.\d{1,2})?)")
@@ -248,16 +253,27 @@ def _answer_question_traced(
 
     answer = complete_with_calculator()
     issues = _answer_issues(answer, order_context, policy_chunks, calculation_trace)
-    if issues:
+    # The model can stop after computing an intermediate percentage fee. Keep
+    # asking it to finish the requested arithmetic, with the validator's exact
+    # remaining issue, before falling back to a safe refusal.
+    for _ in range(3):
+        if not issues:
+            break
         messages.extend([
             {"role": "assistant", "content": answer},
             {
                 "role": "user",
                 "content": (
-                    "Revise your answer to remove any unsupported currency amount, "
-                    "order ID, or policy citation. Use the deterministic calculator "
-                    "tool for derived money and cite only retrieved policy sections. "
-                    "Do not reveal whether an order outside the active profile exists."
+                    "Your draft failed the evidence/calculation check: "
+                    + "; ".join(issues)
+                    + ". Correct it using only the supplied customer rows and "
+                    "retrieved policy. For any requested net refund, finish the "
+                    "calculation in the tool: calculate each policy percentage, "
+                    "then call it again to calculate the final amount from the "
+                    "database amounts, prior tool results, and applicable policy "
+                    "fees. Do not include original fees in the net calculation "
+                    "unless the retrieved policy says to. Cite only retrieved "
+                    "sections; do not reveal whether an out-of-scope order exists."
                 ),
             },
         ])
