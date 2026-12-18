@@ -253,7 +253,7 @@ def _answer_question_traced(
     return_question = bool(
         re.search(r"\b(return|returning|restock|pickup fee)\b", question, re.I)
     )
-    missing_return_sections = return_question and not {"5.1", "5.4"}.issubset(
+    missing_return_sections = return_question and not {"1.3", "5.1", "5.2", "5.4"}.issubset(
         retrieved_section_ids
     )
     deterministic_return = (

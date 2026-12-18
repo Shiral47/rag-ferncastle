@@ -59,11 +59,13 @@ def retrieve_policy(
     if return_question:
         supplemental_queries = {
             "5.1": "Section 5.1 Return windows for furniture items",
+            "5.2": "Section 5.2 final sale items: clearance and made-to-order items cannot be returned for change of mind",
             "5.4": "Section 5.4 Fees and refunds for returned items",
             "1.3": "Section 1.3 How we count days for a date-based return deadline",
         }
         supplemental_fallbacks = {
             "5.1": "furniture return window duration and restocking rate by item category",
+            "5.2": "clearance and made-to-order items final sale cannot be returned or exchanged for a change of mind",
             "5.4": "furniture return pickup fee original delivery fee refund and Club-member restocking waiver",
             "1.3": "policy day-counting convention for date-based deadlines",
         }

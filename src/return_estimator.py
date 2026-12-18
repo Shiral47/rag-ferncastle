@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 import re
+import unicodedata
 from typing import Any, Callable
 
 from src.financial_calculator import money
@@ -20,27 +21,206 @@ def _singular(token: str) -> str:
     return token[:-1] if len(token) > 3 and token.endswith("s") else token
 
 
+def _ascii_words(value: str) -> set[str]:
+    normalized = unicodedata.normalize("NFKD", value)
+    normalized = normalized.encode("ascii", "ignore").decode("ascii").lower()
+    return {_singular(word) for word in re.findall(r"[a-z]+", normalized)}
+
+
 def _return_window(section_text: str, product_category: str) -> tuple[int, str, Decimal | None] | None:
-    category = _singular(product_category.strip().lower())
-    if not category:
+    category_words = _ascii_words(product_category)
+    if not category_words:
         return None
-    for line in section_text.splitlines():
-        words = {
-            _singular(word.lower())
-            for word in re.findall(r"[a-z]+", line, flags=re.I)
-        }
-        if category not in words:
+
+    text = unicodedata.normalize("NFKD", section_text)
+    text = text.encode("ascii", "ignore").decode("ascii")
+    heading_pattern = re.compile(
+        r"\b(Sofas and armchairs|Outdoor furniture|Rugs and decor|"
+        r"Mattresses|Storage|Lighting|Beds|Tables|Chairs)\b",
+        re.I,
+    )
+    headings = list(heading_pattern.finditer(text))
+    for index, heading in enumerate(headings):
+        heading_words = _ascii_words(heading.group(1))
+        if not category_words.intersection(heading_words):
             continue
-        duration = re.search(r"\b(\d+)\s*(days?|nights?)\b", line, re.I)
+        row_end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
+        row = text[heading.end():row_end]
+        duration = re.search(r"\b(\d+)\s*(days?|nights?)\b", row, re.I)
         if not duration:
             continue
-        rate = re.search(r"\b(\d+(?:\.\d+)?)\s*%", line)
+        rate = re.search(r"\b(\d+(?:\.\d+)?)\s*%", row)
         return (
             int(duration.group(1)),
             duration.group(2).lower(),
             Decimal(rate.group(1)) if rate else None,
         )
     return None
+
+
+def _build_whole_order_return_answer(
+    order_context: dict[str, Any],
+    policy_chunks: list[dict[str, Any]],
+    fixed_today: date,
+    execute_calculation: Callable[[dict[str, Any]], dict[str, str]],
+) -> str | None:
+    """Estimate returns across the latest delivered order, item by item."""
+    sections = {str(chunk.get("section")) for chunk in policy_chunks}
+    if not {"1.3", "5.1", "5.2", "5.4"}.issubset(sections):
+        return None
+    orders = list(order_context.get("orders") or [])
+    if not orders:
+        return None
+    order = max(orders, key=lambda item: str(item.get("order_date") or ""))
+    if str(order.get("status", "")).lower() != "delivered" or not order.get("delivered_date"):
+        return None
+
+    section_5_1 = _section_text(policy_chunks, "5.1")
+    section_5_2 = re.sub(r"\s+", " ", _section_text(policy_chunks, "5.2"))
+    section_5_4 = re.sub(r"\s+", " ", _section_text(policy_chunks, "5.4"))
+    final_sale_supported = bool(
+        re.search(r"clearance items?.{0,100}final sale", section_5_2, re.I)
+        and re.search(r"cannot be returned.{0,100}change of mind", section_5_2, re.I)
+    )
+    if not final_sale_supported:
+        return None
+
+    try:
+        delivered_date = date.fromisoformat(str(order["delivered_date"]))
+        delivery_fee = Decimal(str(order["delivery_fee"]))
+    except (KeyError, ValueError, ArithmeticError):
+        return None
+    customer = order_context.get("customer") or {}
+    if not isinstance(customer, dict) or not isinstance(customer.get("club_member"), bool):
+        return None
+    is_club_member = customer["club_member"]
+    waiver_supported = bool(
+        re.search(r"restocking fee.{0,180}unless you are a Ferncastle Club member", section_5_4, re.I)
+    )
+    if not waiver_supported:
+        return None
+
+    returnable: list[tuple[dict[str, Any], tuple[int, str, Decimal | None], date]] = []
+    excluded: list[dict[str, Any]] = []
+    expired: list[dict[str, Any]] = []
+    for item in order.get("items") or []:
+        if item.get("clearance") or item.get("made_to_order"):
+            excluded.append(item)
+            continue
+        window = _return_window(section_5_1, str(item.get("category") or ""))
+        if window is None or window[1] != "days":
+            return None
+        deadline = delivered_date + timedelta(days=window[0])
+        if fixed_today > deadline:
+            expired.append(item)
+            continue
+        returnable.append((item, window, deadline))
+    if not returnable:
+        return None
+
+    item_prices: list[Decimal] = []
+    restocking_fees: list[Decimal] = []
+    details: list[str] = []
+    for item, window, deadline in returnable:
+        try:
+            item_price = Decimal(str(item["paid_line_total"]))
+        except (KeyError, ArithmeticError):
+            return None
+        item_prices.append(item_price)
+        rate = window[2]
+        fee_text = "no restocking fee"
+        if rate is not None and rate > 0 and not is_club_member:
+            fee_result = execute_calculation({
+                "operation": "percent_of",
+                "amounts": [money(item_price)],
+                "rate_percent": str(rate),
+                "policy_section": "5.1",
+            })
+            fee = Decimal(fee_result["result"])
+            restocking_fees.append(fee)
+            fee_text = f"{rate.normalize()}% restocking fee {_display_money(fee)}"
+        elif rate is not None and rate > 0:
+            fee_text = f"{rate.normalize()}% restocking fee waived for Club members"
+        details.append(
+            f"{item.get('product_name') or 'Item'}: {_display_money(item_price)}, {fee_text}, "
+            f"return request by {_format_date(deadline)}"
+        )
+
+    if len(item_prices) > 1:
+        eligible_subtotal = Decimal(execute_calculation({
+            "operation": "sum",
+            "amounts": [money(value) for value in item_prices],
+            "rate_percent": None,
+            "policy_section": None,
+        })["result"])
+    else:
+        eligible_subtotal = item_prices[0]
+    restocking_total = Decimal("0.00")
+    if len(restocking_fees) == 1:
+        restocking_total = restocking_fees[0]
+    elif len(restocking_fees) > 1:
+        restocking_total = Decimal(execute_calculation({
+            "operation": "sum",
+            "amounts": [money(value) for value in restocking_fees],
+            "rate_percent": None,
+            "policy_section": None,
+        })["result"])
+
+    method = str(order.get("delivery_method") or "").replace("_", "-").lower()
+    white_glove = "white-glove" in method
+    pickup_fee = _policy_fee(section_5_4, r"pickup fee")
+    if white_glove and pickup_fee is None:
+        return None
+    applicable_pickup = pickup_fee if white_glove else Decimal("0.00")
+    deductions = [money(eligible_subtotal)]
+    if restocking_total:
+        deductions.append(money(restocking_total))
+    if applicable_pickup:
+        deductions.append(money(applicable_pickup))
+    if len(deductions) > 1:
+        refund = Decimal(execute_calculation({
+            "operation": "subtract",
+            "amounts": deductions,
+            "rate_percent": None,
+            "policy_section": None,
+        })["result"])
+    else:
+        refund = eligible_subtotal
+
+    if not re.search(r"original delivery fee.{0,100}not refunded", section_5_4, re.I):
+        return None
+    deadline = max(item[2] for item in returnable)
+    lines = [
+        f"For your latest order {order.get('order_id')}, the eligible items are: "
+        + "; ".join(details) + f" (Sections 1.3 and 5.1).",
+    ]
+    if excluded:
+        excluded_names = ", ".join(
+            str(item.get("product_name") or "item") for item in excluded
+        )
+        lines.append(
+            f"{excluded_names} is excluded because clearance and made-to-order items are final sale "
+            "for a change of mind (Section 5.2)."
+        )
+    if expired:
+        lines.append(
+            "Some other items are outside their return window and are not included in this estimate."
+        )
+    if white_glove:
+        lines.append(
+            f"One white-glove pickup fee of {_display_money(applicable_pickup)} applies to this pickup, "
+            f"regardless of the number of items (Section 5.4)."
+        )
+    lines.append(
+        f"The original delivery fee of {_display_money(delivery_fee)} is not refundable and is not "
+        "included in the item refund calculation (Section 5.4)."
+    )
+    lines.append(
+        f"Based on eligible item prices totaling {_display_money(eligible_subtotal)}, the estimated "
+        f"refund is {_display_money(refund)} after restocking fees and pickup (Section 5.4). "
+        f"Please contact customer care to request the return by {_format_date(deadline)}."
+    )
+    return "\n\n".join(lines)
 
 
 def _policy_fee(text: str, phrase: str) -> Decimal | None:
@@ -80,6 +260,12 @@ def build_return_answer(
     sections = {str(chunk.get("section")) for chunk in policy_chunks}
     if not {"5.1", "5.4"}.issubset(sections):
         return None
+
+    if re.search(r"\b(everything|all (?:items|of it)|entire order|last order|most recent order)\b", question, re.I):
+        return _build_whole_order_return_answer(
+            order_context, policy_chunks, fixed_today, execute_calculation
+        )
+
     return_policy = _section_text(policy_chunks, "5.1")
     fee_policy = _section_text(policy_chunks, "5.4")
     terms = re.sub(r"\s+", " ", fee_policy)
