@@ -187,6 +187,10 @@ def allowed_money_values(
     for chunk in policy_chunks:
         for value in POLICY_MONEY_RE.findall(str(chunk.get("content", ""))):
             allowed.add(_canonical(_decimal(value.replace(",", ""))))
-    allowed.update(entry["result"] for entry in calculation_trace)
+    allowed.update(
+        str(entry["result"])
+        for entry in (calculation_trace or [])
+        if isinstance(entry, dict) and entry.get("result") is not None
+    )
     return allowed
 

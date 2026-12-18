@@ -79,7 +79,9 @@ def _answer_issues(
             break
 
     allowed_order_ids = {
-        order["order_id"] for order in order_context.get("orders", [])
+        order.get("order_id")
+        for order in (order_context.get("orders") or [])
+        if isinstance(order, dict) and order.get("order_id")
     }
     if any(order_id not in allowed_order_ids for order_id in ORDER_ID_RE.findall(answer)):
         issues.append("answer mentions an order ID outside the active customer context")
@@ -98,17 +100,25 @@ def _answer_issues(
 
 
 def _policy_context(chunks: list[dict[str, Any]]) -> str:
-    return "\n\n".join(
-        "[Policy evidence: Section {section}; pages {page_start}-{page_end}; "
-        "similarity {similarity:.4f}]\n{content}".format(
-            section=chunk["section"],
-            page_start=chunk["page_start"],
-            page_end=chunk["page_end"],
-            similarity=float(chunk.get("similarity", 0)),
-            content=chunk["content"],
+    evidence: list[str] = []
+    for chunk in chunks or []:
+        if not isinstance(chunk, dict) or not chunk.get("content"):
+            continue
+        try:
+            similarity = float(chunk.get("similarity") or 0)
+        except (TypeError, ValueError):
+            similarity = 0.0
+        evidence.append(
+            "[Policy evidence: Section {section}; pages {page_start}-{page_end}; "
+            "similarity {similarity:.4f}]\n{content}".format(
+                section=chunk.get("section") or "unknown",
+                page_start=chunk.get("page_start") or "?",
+                page_end=chunk.get("page_end") or "?",
+                similarity=similarity,
+                content=chunk.get("content"),
+            )
         )
-        for chunk in chunks
-    ) or "No matching policy evidence was retrieved."
+    return "\n\n".join(evidence) or "No matching policy evidence was retrieved."
 
 
 def answer_question(
@@ -123,12 +133,19 @@ def answer_question(
     uses only the current question, and database scope always uses the trusted
     current_customer_id argument.
     """
-    if not question.strip():
+    if not isinstance(question, str) or not question.strip():
         raise ValueError("Question cannot be empty.")
+    if not isinstance(current_customer_id, str):
+        raise ValueError("A valid application-provided customer ID is required.")
+    if not re.fullmatch(r"C-\d{3}", current_customer_id):
+        raise ValueError("A valid application-provided customer ID is required.")
 
     history = conversation_history or []
+    if not isinstance(history, list):
+        raise ValueError("Conversation history must be a list of user/assistant text turns.")
     if any(
-        turn.get("role") not in {"user", "assistant"}
+        not isinstance(turn, dict)
+        or turn.get("role") not in {"user", "assistant"}
         or not isinstance(turn.get("content"), str)
         for turn in history
     ):
@@ -138,9 +155,16 @@ def answer_question(
         for turn in history[-8:]
     ]
 
-    policy_chunks = retrieve_policy(question, pdf_path)
-    order_context = get_customer_orders(current_customer_id)
-    customer_orders = order_context.get("orders", [])
+    retrieved_chunks = retrieve_policy(question, pdf_path) or []
+    policy_chunks = [chunk for chunk in retrieved_chunks if isinstance(chunk, dict)]
+    raw_order_context = get_customer_orders(current_customer_id) or {}
+    order_context = raw_order_context if isinstance(raw_order_context, dict) else {}
+    customer = order_context.get("customer") or {}
+    customer = customer if isinstance(customer, dict) else {}
+    if customer.get("customer_id") not in {None, current_customer_id}:
+        raise RuntimeError("Database customer-scope invariant failed.")
+    customer_orders = order_context.get("orders") or []
+    order_context = {**order_context, "orders": customer_orders}
     finance_tool, calculation_trace, execute_calculation = create_financial_calculator(
         order_context, policy_chunks
     )
@@ -173,16 +197,23 @@ def answer_question(
                 parallel_tool_calls=False,
                 temperature=0,
             )
-            message = response.choices[0].message
-            if not message.tool_calls:
-                return message.content or "I could not prepare an answer."
+            choices = getattr(response, "choices", None) or []
+            if not choices or not getattr(choices[0], "message", None):
+                return "I could not prepare an answer."
+            message = choices[0].message
+            tool_calls = getattr(message, "tool_calls", None) or []
+            if not tool_calls:
+                return getattr(message, "content", None) or "I could not prepare an answer."
 
             messages.append(message.model_dump(exclude_none=True))
-            for tool_call in message.tool_calls:
-                if tool_call.function.name != "calculate_financial_amount":
+            for tool_call in tool_calls:
+                function = getattr(tool_call, "function", None)
+                if not function or getattr(function, "name", None) != "calculate_financial_amount":
                     raise RuntimeError("The model requested an unsupported tool.")
                 try:
-                    arguments = json.loads(tool_call.function.arguments)
+                    arguments = json.loads(getattr(function, "arguments", "{}"))
+                    if not isinstance(arguments, dict):
+                        raise ValueError("Tool arguments must be an object.")
                     tool_result = execute_calculation(arguments)
                 except (ValueError, TypeError, json.JSONDecodeError):
                     tool_result = {
@@ -191,7 +222,7 @@ def answer_question(
                 messages.append(
                     {
                         "role": "tool",
-                        "tool_call_id": tool_call.id,
+                        "tool_call_id": getattr(tool_call, "id", ""),
                         "content": json.dumps(tool_result),
                     }
                 )
@@ -228,8 +259,8 @@ def answer_question(
     )
     return {
         "answer": answer,
-        "retrieved_sections": [chunk.get("section") for chunk in policy_chunks],
-        "retrieved_chunk_ids": [chunk.get("id") for chunk in policy_chunks],
+        "retrieved_sections": [chunk.get("section") for chunk in policy_chunks if isinstance(chunk, dict)],
+        "retrieved_chunk_ids": [chunk.get("id") for chunk in policy_chunks if isinstance(chunk, dict)],
         "customer_order_count": len(customer_orders),
         "fixed_today": FIXED_TODAY.isoformat(),
         "financial_calculations": calculation_trace,
