@@ -10,6 +10,8 @@ from typing import Any, Callable
 
 from src.financial_calculator import money
 
+CANCELLATION_ESTIMATOR_VERSION = 1
+
 
 def _section_text(chunks: list[dict[str, Any]], section: str) -> str:
     selected = [chunk for chunk in chunks if str(chunk.get("section")) == section]

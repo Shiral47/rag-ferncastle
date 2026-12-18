@@ -278,6 +278,13 @@ def _answer_question_traced(
                     logger.info("langsmith_trace_url_unavailable=true")
             return {
                 "answer": deterministic_answer,
+                "answer_path": (
+                    "deterministic_price_match" if deterministic_price_match
+                    else "deterministic_cancellation" if cancellation_question and calculation_trace
+                    else "cancellation_needs_clarification" if cancellation_question
+                    else "deterministic_return" if deterministic_return
+                    else "deterministic_policy_fallback"
+                ),
                 "retrieved_sections": [chunk.get("section") for chunk in policy_chunks],
                 "retrieved_chunk_ids": [chunk.get("id") for chunk in policy_chunks],
                 "customer_order_count": len(customer_orders),
@@ -404,6 +411,7 @@ def _answer_question_traced(
             logger.info("langsmith_trace_url_unavailable=true")
     return {
         "answer": answer,
+        "answer_path": "model",
         "retrieved_sections": [chunk.get("section") for chunk in policy_chunks if isinstance(chunk, dict)],
         "retrieved_chunk_ids": [chunk.get("id") for chunk in policy_chunks if isinstance(chunk, dict)],
         "customer_order_count": len(customer_orders),
