@@ -8,7 +8,7 @@
 
 ## Source boundaries and security rules
 
-- Policy answers must use live RAG retrieval over `Ferncastle_Home_Policy.pdf` through Supabase pgvector. The application supplies up to five matching chunks for the active PDF revision, plus one supplemental date-counting chunk for return/deadline questions. Never paste the full policy into the system prompt or hardcode policy rules, fees, durations, or eligibility rules in Python.
+- Policy answers must use live RAG retrieval over `Ferncastle_Home_Policy.pdf` through Supabase pgvector. The application supplies up to five matching chunks for the active PDF revision, plus targeted retrieval for Sections 5.1, 5.4, and 1.3 on return/refund questions. Never paste the full policy into the system prompt or hardcode policy rules, fees, durations, or eligibility rules in Python.
 - During indexing, recognize only structural section headings formatted like `5. Returns` or `5.1 Return windows`. A body line beginning with a duration or amount (for example, `30 days`) is not a heading. Validate section and title metadata before embedding; keep each chunk within its parsed section.
 - Re-indexing upserts the complete parse first, then removes rows for the same PDF filename whose content hashes are no longer current. Retrieval also filters by the active PDF SHA-256.
 - Order/product answers come from `ferncastle.customers`, `products`, `orders`, and `order_items` through a fixed, parameterized `SELECT` in a read-only transaction. The response context includes the active customer's membership profile, order headers, and line facts. Paid `unit_price`, product `list_price`, and current `current_price` remain separate facts. The database role is read-only and RLS uses transaction-local `app.current_customer_id`.

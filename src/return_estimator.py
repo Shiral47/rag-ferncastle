@@ -67,7 +67,7 @@ def build_return_answer(
     customer's scoped database rows. Unknown or incomplete evidence falls back
     to the regular answer path.
     """
-    if not re.search(r"\b(return|refund|restock|pickup)\b", question, re.I):
+    if not re.search(r"\b(return|returning|restock|pickup fee)\b", question, re.I):
         return None
 
     sections = {str(chunk.get("section")) for chunk in policy_chunks}
@@ -170,7 +170,7 @@ def build_return_answer(
         "(Sections 5.1 and 1.3)" if "1.3" in sections else section_5_1_citation
     )
     answer_lines = [
-        f"Yes. Based on the delivery date, your {item_name} can be returned through {_format_date(deadline)} {date_citation}.",
+        f"Yes. Based on the delivery date, your {item_name} can be returned until {_format_date(deadline)} {date_citation}.",
         f"The item price paid was ${money(item_price)}.",
     ]
     if restock_rate is not None:

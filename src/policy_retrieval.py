@@ -41,15 +41,23 @@ def retrieve_policy(
         raise ValueError(f"top_k must be between 1 and {TOP_K_CHUNKS}.")
 
     openai = OpenAI(api_key=get_secret("OPENAI_API_KEY"))
-    needs_day_counting = bool(
-        re.search(r"\b(return|refund|deadline|last day|how long)\b", question, re.I)
+    return_question = bool(
+        re.search(r"\b(return|returning|refund|restocking|pickup fee|last return day)\b", question, re.I)
     )
-    query_texts = [question]
-    if needs_day_counting:
-        query_texts.append(
-            "Policy guidance for counting a stated number of days from a delivery date "
-            "when determining the final date of a return window"
-        )
+    supplemental_queries: dict[str, str] = {}
+    supplemental_fallbacks: dict[str, str] = {}
+    if return_question:
+        supplemental_queries = {
+            "5.1": "Section 5.1 Return windows for furniture items",
+            "5.4": "Section 5.4 Fees and refunds for returned items",
+            "1.3": "Section 1.3 How we count days for a date-based return deadline",
+        }
+        supplemental_fallbacks = {
+            "5.1": "furniture return window duration and restocking rate by item category",
+            "5.4": "furniture return pickup fee original delivery fee refund and Club-member restocking waiver",
+            "1.3": "policy day-counting convention for date-based deadlines",
+        }
+    query_texts = [question, *supplemental_queries.values()]
     embeddings = openai.embeddings.create(
         model=EMBEDDING_MODEL, input=query_texts
     ).data
@@ -64,17 +72,38 @@ def retrieve_policy(
         },
     ).execute()
     chunks = result.data or []
-    if needs_day_counting and len(embeddings) > 1:
-        day_counting_result = active_client.rpc(
+    known_ids = {str(chunk.get("id")) for chunk in chunks if chunk.get("id") is not None}
+    for target_section, embedding in zip(supplemental_queries, embeddings[1:]):
+        targeted_result = active_client.rpc(
             "match_policy_chunks",
             {
-                "p_query_embedding": embeddings[1].embedding,
+                "p_query_embedding": embedding.embedding,
                 "p_source_sha256": source_sha256,
-                "p_match_count": 1,
+                "p_match_count": top_k,
             },
         ).execute()
-        known_ids = {str(chunk.get("id")) for chunk in chunks if chunk.get("id") is not None}
-        for chunk in day_counting_result.data or []:
+        targeted_chunks = [
+            chunk for chunk in (targeted_result.data or [])
+            if str(chunk.get("section")) == target_section
+        ]
+        if not targeted_chunks:
+            fallback_embedding = openai.embeddings.create(
+                model=EMBEDDING_MODEL,
+                input=supplemental_fallbacks[target_section],
+            ).data[0].embedding
+            targeted_result = active_client.rpc(
+                "match_policy_chunks",
+                {
+                    "p_query_embedding": fallback_embedding,
+                    "p_source_sha256": source_sha256,
+                    "p_match_count": top_k,
+                },
+            ).execute()
+            targeted_chunks = [
+                chunk for chunk in (targeted_result.data or [])
+                if str(chunk.get("section")) == target_section
+            ]
+        for chunk in targeted_chunks:
             chunk_id = str(chunk.get("id"))
             if chunk_id not in known_ids:
                 chunks.append(chunk)
@@ -82,11 +111,11 @@ def retrieve_policy(
 
     # Evidence for notebook review; do not print policy text or credentials here.
     logger.info(
-        "policy_retrieval source=%s source_sha256=%s top_k=%d supplemental_day_count=%s returned=%d chunk_refs=%s",
+        "policy_retrieval source=%s source_sha256=%s top_k=%d supplemental_sections=%s returned=%d chunk_refs=%s",
         POLICY_SOURCE_NAME,
         source_sha256,
         top_k,
-        needs_day_counting,
+        list(supplemental_queries),
         len(chunks),
         [
             {

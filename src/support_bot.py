@@ -189,15 +189,27 @@ def _answer_question_traced(
             name="Deterministic financial calculation", run_type="tool"
         )(execute_calculation)
 
-    deterministic_return = build_return_answer(
-        question=question,
-        order_context=order_context,
-        policy_chunks=policy_chunks,
-        fixed_today=FIXED_TODAY,
-        execute_calculation=execute_calculation,
+    return_question = bool(
+        re.search(r"\b(return|returning|restock|pickup fee)\b", question, re.I)
+    )
+    retrieved_section_ids = {str(chunk.get("section")) for chunk in policy_chunks}
+    missing_return_sections = return_question and not {"5.1", "5.4"}.issubset(
+        retrieved_section_ids
+    )
+    deterministic_return = (
+        "I couldn't retrieve the return-window and fee sections needed to verify "
+        "eligibility or calculate a refund. Please try again or contact customer care."
+        if missing_return_sections
+        else build_return_answer(
+            question=question,
+            order_context=order_context,
+            policy_chunks=policy_chunks,
+            fixed_today=FIXED_TODAY,
+            execute_calculation=execute_calculation,
+        )
     )
     if deterministic_return:
-        issues = _answer_issues(
+        issues = [] if missing_return_sections else _answer_issues(
             deterministic_return, order_context, policy_chunks, calculation_trace
         )
         if not issues:
